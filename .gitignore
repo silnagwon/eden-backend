@@ -56,3 +56,6 @@ CodeCoverage/
 TestResult.xml
 nunit-*.xml
 ConsoleApp1/.idea
+
+# VS
+.vs/

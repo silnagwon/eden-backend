@@ -1,6 +1,6 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConsoleApp1", "ConsoleApp1\ConsoleApp1.csproj", "{DF6BE6FC-3029-40CE-B6A2-3322350044A4}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "eden-backend", "eden-backend\eden-backend.csproj", "{DF6BE6FC-3029-40CE-B6A2-3322350044A4}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

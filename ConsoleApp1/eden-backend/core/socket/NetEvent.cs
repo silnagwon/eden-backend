@@ -1,3 +1,4 @@
+
 namespace EdenBackend.Core.Sockets;
 
 public enum NetEventType : byte

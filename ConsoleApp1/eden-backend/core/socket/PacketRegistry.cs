@@ -15,7 +15,16 @@ public sealed class PacketRegistry
     private readonly Dictionary<Type, ushort> _ids = new();
     private bool _frozen;
 
-    public PacketRegistry Register<T>(ushort id) where T : class, IPacket
+
+    public void Init()
+    {
+        _deserializers.Clear();
+        _ids.Clear();
+        _frozen = false;
+        //패킷 타입/ID 등록
+        //this.Register<APacket>().Register<BPacket>()
+    }
+    private PacketRegistry Register<T>(ushort id) where T : class, IPacket
     {
         if (_frozen)
             throw new InvalidOperationException("PacketRegistry is frozen after server start.");

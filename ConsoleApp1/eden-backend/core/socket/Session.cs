@@ -120,12 +120,12 @@ public sealed class Session
 
                 try
                 {
-                    while (PacketHeader.TryReadFrame(ref buffer, _options.MaxPacketSize, out ushort id, out var body))
+                    while (PacketHeader.TryReadFrame(ref buffer, _options.MaxPacketSize,
+                               out ushort id, out PacketTarget target, out var body))
                     {
-                        if (!_registry.TryDeserialize(id, body, out IPacket? packet))
-                            throw new InvalidDataException($"unknown packet id: {id}");
-
-                        _queue.Enqueue(NetEvent.Received(this, packet!));
+                        // 미등록 id / target 불일치는 InvalidDataException → 연결 종료
+                        IPacket packet = _registry.Deserialize(id, target, body);
+                        _queue.Enqueue(NetEvent.Received(this, target, packet));
                     }
                 }
                 finally

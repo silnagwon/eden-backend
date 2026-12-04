@@ -8,12 +8,13 @@ namespace EdenBackend.Core.Sockets;
 /// 리스너, 세션 목록, 패킷 처리 큐를 소유한다.
 ///
 ///   [IOCP 스레드들]  accept / 수신 / 역직렬화 → PacketQueue.Enqueue
-///   [SocketManager 스레드]  PacketQueue 에서 꺼내서 → Dispatch (로직 스레드로 넘기는 지점)
+///   [SocketManager 스레드]  PacketQueue 에서 꺼내서 → INetEventHandler (각 로직 큐로 넘기는 지점)
 /// </summary>
 public sealed class SocketManager : IDisposable
 {
     private readonly ServerOptions _options;
     private readonly PacketRegistry _registry;
+    private readonly INetEventHandler _handler;
     private readonly PacketQueue _queue = new();
     private readonly ConcurrentDictionary<long, Session> _sessions = new();
     private readonly CancellationTokenSource _cts = new();
@@ -23,13 +24,14 @@ public sealed class SocketManager : IDisposable
     private Thread? _consumerThread;
     private long _nextSessionId;
 
-    public SocketManager(ServerOptions options, PacketRegistry registry)
+    public SocketManager(ServerOptions options, PacketRegistry registry, INetEventHandler handler)
     {
         if (options.MaxPacketSize is < PacketHeader.Size or > ushort.MaxValue)
-            throw new ArgumentOutOfRangeException(nameof(options), "MaxPacketSize must be 4..65535");
+            throw new ArgumentOutOfRangeException(nameof(options), $"MaxPacketSize must be {PacketHeader.Size}..65535");
 
         _options = options;
         _registry = registry;
+        _handler = handler;
     }
 
     public int SessionCount => _sessions.Count;
@@ -130,22 +132,22 @@ public sealed class SocketManager : IDisposable
     }
 
     /// <summary>
-    /// 큐에서 꺼낸 이벤트를 처리하기 직전 지점.
+    /// 큐에서 꺼낸 이벤트를 핸들러(플레이어 계층)로 넘긴다.
     /// </summary>
     private void Dispatch(in NetEvent ev)
     {
         switch (ev.Type)
         {
             case NetEventType.Connected:
-                // TODO: 로직 스레드로 접속 이벤트 전달
+                _handler.OnConnected(ev.Session);
                 break;
 
             case NetEventType.Received:
-                // TODO: ev.Packet 타입에 따라 로직 스레드로 이벤트 전달
+                _handler.OnReceived(ev.Session, ev.Target, ev.Packet!);
                 break;
 
             case NetEventType.Disconnected:
-                // TODO: 로직 스레드로 접속 해제 이벤트 전달 (ev.Session.CloseReason)
+                _handler.OnDisconnected(ev.Session);
                 break;
         }
     }

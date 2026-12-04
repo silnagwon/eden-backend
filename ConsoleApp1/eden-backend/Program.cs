@@ -1,4 +1,6 @@
 ﻿using EdenBackend.Core.Sockets;
+using EdenBackend.OutGame;
+using EdenBackend.Players;
 
 namespace ConsoleApp1;
 
@@ -14,7 +16,10 @@ static class Program
             MaxSessions = 30_000,
         };
 
-        using var server = new SocketManager(options, registry);
+        using var outGame = new OutGameWorld();
+        outGame.Start();
+
+        using var server = new SocketManager(options, registry, new PlayerNetHandler(outGame));
         server.Start();
 
         var exit = new ManualResetEventSlim();
@@ -26,5 +31,6 @@ static class Program
         exit.Wait();
 
         server.Stop();
+        outGame.Stop();
     }
 }

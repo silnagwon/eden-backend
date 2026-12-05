@@ -11,4 +11,19 @@ namespace EdenBackend.Core.Dto.Request;
 public partial class SynchronizeStateRequest : IPacket
 {
     public required uint lastStateVersion;
+
+    [MemoryPackOnDeserialized]
+    private void Validate()
+    {
+        if (lastStateVersion == null)
+        {
+            throw new InvalidDataException("lastStateVersion cannot be null.");
+        }
+        
+        var safeLastStateVersion = checked((int) lastStateVersion);
+        if (safeLastStateVersion < 0)
+        {
+            throw new InvalidDataException("lastStateVersion cannot be less than zero.");
+        }
+    }
 }

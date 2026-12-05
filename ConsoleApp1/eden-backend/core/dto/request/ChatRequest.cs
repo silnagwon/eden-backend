@@ -11,4 +11,13 @@ namespace EdenBackend.Core.Dto.Request;
 public partial class ChatRequest : IPacket
 {
     public required string message;
+
+    [MemoryPackOnDeserialized]
+    private void Validate()
+    {
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            throw new InvalidDataException("The message cannot be null or empty.");
+        }
+    }
 }

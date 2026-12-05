@@ -11,4 +11,27 @@ namespace EdenBackend.Core.Dto.Request;
 public partial class DiscardCardRequest : IPacket
 {
     public required uint[] cardInstanceIds;
+
+    [MemoryPackOnDeserialized]
+    private void Validate()
+    {
+        if (cardInstanceIds == null)
+        {
+            throw new InvalidDataException("cardInstanceIds cannot be null.");
+        }
+
+        foreach (var cardInstanceId in cardInstanceIds)
+        {
+            if (cardInstanceId == null)
+            {
+                throw new InvalidDataException("cardInstanceId cannot be null.");
+            }
+            
+            var safeCardInstanceId = checked((int) cardInstanceId);
+            if (safeCardInstanceId < 0)
+            {
+                throw new InvalidDataException("cardInstanceId cannot be less than zero.");
+            }
+        }
+    }
 }

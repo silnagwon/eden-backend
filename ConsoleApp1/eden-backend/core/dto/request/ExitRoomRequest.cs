@@ -1,0 +1,14 @@
+using EdenBackend.Core.Sockets;
+using MemoryPack;
+
+namespace EdenBackend.Core.Dto.Request;
+
+/// <summary>
+/// <i>Outgame</i>
+/// 방에서 나가는 요청.
+/// </summary>
+[MemoryPackable]
+public partial class ExitRoomRequest : IPacket
+{
+    public required uint roomId;
+}

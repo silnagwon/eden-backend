@@ -13,6 +13,12 @@ public partial class GuardAttackMorningRequest : IPacket
     public required bool useDefense;
     public required uint? cardInstanceId;
 
-    // [MemoryPackOnDeserialized]
-    // private void Validate() {}
+    [MemoryPackOnDeserialized]
+    private void Validate()
+    {
+        if (useDefense && cardInstanceId == null)
+        {
+            throw new InvalidDataException("The useDefense should be required cardInstanceId.");
+        }
+    }
 }

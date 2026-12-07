@@ -21,7 +21,7 @@ public partial class CustomizeCharacterRoomRequest : IPacket
             throw new InvalidDataException("colorId must be between 1 and 12.");
         }
         
-        if (faceId == 1 || faceId > 12)
+        if (faceId == 0 || faceId > 12)
         {
             throw new InvalidDataException("faceId must be between 1 and 12.");
         }

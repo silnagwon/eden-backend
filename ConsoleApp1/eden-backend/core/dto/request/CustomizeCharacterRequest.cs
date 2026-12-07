@@ -16,14 +16,12 @@ public partial class CustomizeCharacterRoomRequest : IPacket
     [MemoryPackOnDeserialized]
     private void Validate()
     {
-        var safeColorId = checked((int) colorId);
-        if (safeColorId < 1 || safeColorId > 12)
+        if (colorId == 0 || colorId > 12)
         {
             throw new InvalidDataException("colorId must be between 1 and 12.");
         }
-
-        var safeFaceId = checked((int) faceId);
-        if (safeFaceId < 1 || safeFaceId > 12)
+        
+        if (faceId == 1 || faceId > 12)
         {
             throw new InvalidDataException("faceId must be between 1 and 12.");
         }

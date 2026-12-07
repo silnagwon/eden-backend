@@ -46,25 +46,8 @@ public partial class UseCardNightRequest : IUseCardRequest
     public required uint cardInstanceId { get; set; }
     public required uint? targetPlayerId { get; set; }
 
-    [MemoryPackOnDeserialized]
-    private void Validate()
-    {
-        var safeCardInstanceId = checked((int) cardInstanceId);
-        if (safeCardInstanceId < 0)
-        {
-            throw new InvalidDataException("cardInstanceId cannot be less than zero.");
-        }
-        
-        if (targetPlayerId == null)
-        {
-            return;
-        }
-        
-        var safeTargetPlayerId = checked((int) targetPlayerId);
-        if (safeTargetPlayerId < 0) {
-            throw new InvalidDataException("targetPlayerId cannot be less than zero.");
-        }
-    }
+    // [MemoryPackOnDeserialized]
+    // private void Validate() {}
 }
 
 internal interface IUseCardRequest : IPacket

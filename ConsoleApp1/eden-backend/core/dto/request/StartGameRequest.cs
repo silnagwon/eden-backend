@@ -12,13 +12,6 @@ public partial class StartGameRequest : IPacket
 {
     public required uint roomId;
 
-    [MemoryPackOnDeserialized]
-    private void Validate()
-    {
-        var safeRoomId = checked((int) roomId);
-        if (safeRoomId < 0)
-        {
-            throw new InvalidDataException("roomId cannot be less than zero.");
-        }
-    }
+    // [MemoryPackOnDeserialized]
+    // private void Validate() {}
 }

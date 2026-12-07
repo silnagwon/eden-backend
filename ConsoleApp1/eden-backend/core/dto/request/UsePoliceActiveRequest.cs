@@ -13,18 +13,6 @@ public partial class UsePoliceActiveRequest : IPacket
     public required uint discardCardInstanceId; // 이름 보류
     public required uint targetPlayerId;
 
-    [MemoryPackOnDeserialized]
-    private void Validate()
-    {
-        var safeDiscardCardInstanceId = checked((int) discardCardInstanceId);
-        if (safeDiscardCardInstanceId < 0)
-        {
-            throw new InvalidDataException("discardCardInstanceId cannot be less than zero.");
-        }
-        
-        var safeTargetPlayerId = checked((int) targetPlayerId);
-        if (safeTargetPlayerId < 0) {
-            throw new InvalidDataException("targetPlayerId cannot be less than zero.");
-        }
-    }
+    // [MemoryPackOnDeserialized]
+    // private void Validate() {}
 }

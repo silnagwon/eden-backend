@@ -19,14 +19,5 @@ public partial class DiscardCardRequest : IPacket
         {
             throw new InvalidDataException("cardInstanceIds cannot be null.");
         }
-
-        foreach (var cardInstanceId in cardInstanceIds)
-        {
-            var safeCardInstanceId = checked((int) cardInstanceId);
-            if (safeCardInstanceId < 0)
-            {
-                throw new InvalidDataException("cardInstanceId cannot be less than zero.");
-            }
-        }
     }
 }

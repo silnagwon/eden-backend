@@ -13,18 +13,6 @@ public partial class GuardAttackMorningRequest : IPacket
     public required bool useDefense;
     public required uint? cardInstanceId;
 
-    [MemoryPackOnDeserialized]
-    private void Validate()
-    {
-        if (cardInstanceId == null)
-        {
-            return;
-        }
-        
-        var safeCardInstanceId = checked((int) cardInstanceId);
-        if (safeCardInstanceId < 0)
-        {
-            throw new InvalidDataException("cardInstanceId cannot be less than zero.");
-        }
-    }
+    // [MemoryPackOnDeserialized]
+    // private void Validate() {}
 }

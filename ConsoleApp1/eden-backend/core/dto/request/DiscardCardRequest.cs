@@ -22,11 +22,6 @@ public partial class DiscardCardRequest : IPacket
 
         foreach (var cardInstanceId in cardInstanceIds)
         {
-            if (cardInstanceId == null)
-            {
-                throw new InvalidDataException("cardInstanceId cannot be null.");
-            }
-            
             var safeCardInstanceId = checked((int) cardInstanceId);
             if (safeCardInstanceId < 0)
             {

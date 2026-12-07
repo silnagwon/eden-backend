@@ -18,11 +18,6 @@ public partial class UseCardMorningRequest : IUseCardRequest
     [MemoryPackOnDeserialized]
     private void Validate()
     {
-        if (cardInstanceId == null)
-        {
-            throw new InvalidDataException("cardInstanceId cannot be null.");
-        }
-        
         var safeCardInstanceId = checked((int) cardInstanceId);
         if (safeCardInstanceId < 0)
         {
@@ -54,11 +49,6 @@ public partial class UseCardNightRequest : IUseCardRequest
     [MemoryPackOnDeserialized]
     private void Validate()
     {
-        if (cardInstanceId == null)
-        {
-            throw new InvalidDataException("cardInstanceId cannot be null.");
-        }
-        
         var safeCardInstanceId = checked((int) cardInstanceId);
         if (safeCardInstanceId < 0)
         {

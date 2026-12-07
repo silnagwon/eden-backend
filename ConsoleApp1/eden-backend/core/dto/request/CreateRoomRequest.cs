@@ -24,11 +24,6 @@ public partial class CreateRoomRequest : IPacket
         }
 
         // maxPlayers
-        if (maxPlayers == null)
-        {
-            throw new InvalidDataException("the maxPlayers cannot be null.");
-        }
-
         var safeMaxPlayers = checked((int) maxPlayers);
         // 이는 임시입니다.
         if (safeMaxPlayers <= 0)
@@ -46,11 +41,6 @@ public partial class CreateRoomRequest : IPacket
         if (specialRole == null)
         {
             throw new InvalidDataException("the specialRole cannot be null.");
-        }
-
-        if (specialRole.doctorCount == null || specialRole.mafiaCount == null || specialRole.policeCount == null)
-        {
-            throw new InvalidDataException("the specialRole counts cannot be empty.");
         }
         
         var safeDoctorCount = checked((int) specialRole.doctorCount);

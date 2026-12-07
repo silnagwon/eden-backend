@@ -15,11 +15,6 @@ public partial class StartGameRequest : IPacket
     [MemoryPackOnDeserialized]
     private void Validate()
     {
-        if (roomId == null)
-        {
-            throw new InvalidDataException("roomId cannot be null.");
-        }
-        
         var safeRoomId = checked((int) roomId);
         if (safeRoomId < 0)
         {

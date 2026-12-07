@@ -15,11 +15,6 @@ public partial class SynchronizeStateRequest : IPacket
     [MemoryPackOnDeserialized]
     private void Validate()
     {
-        if (lastStateVersion == null)
-        {
-            throw new InvalidDataException("lastStateVersion cannot be null.");
-        }
-        
         var safeLastStateVersion = checked((int) lastStateVersion);
         if (safeLastStateVersion < 0)
         {

@@ -16,20 +16,10 @@ public partial class UsePoliceActiveRequest : IPacket
     [MemoryPackOnDeserialized]
     private void Validate()
     {
-        if (discardCardInstanceId == null)
-        {
-            throw new InvalidDataException("discardCardInstanceId cannot be null.");
-        }
-        
         var safeDiscardCardInstanceId = checked((int) discardCardInstanceId);
         if (safeDiscardCardInstanceId < 0)
         {
             throw new InvalidDataException("discardCardInstanceId cannot be less than zero.");
-        }
-        
-        if (targetPlayerId == null)
-        {
-            throw new InvalidDataException("targetPlayerId cannot be null.");
         }
         
         var safeTargetPlayerId = checked((int) targetPlayerId);

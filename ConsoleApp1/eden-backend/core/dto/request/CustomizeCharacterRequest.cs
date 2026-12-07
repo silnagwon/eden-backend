@@ -16,16 +16,6 @@ public partial class CustomizeCharacterRoomRequest : IPacket
     [MemoryPackOnDeserialized]
     private void Validate()
     {
-        if (colorId == null)
-        {
-            throw new InvalidDataException("colorId cannot be null.");
-        }
-        
-        if (faceId == null)
-        {
-            throw new InvalidDataException("faceId cannot be null.");
-        }
-        
         var safeColorId = checked((int) colorId);
         if (safeColorId < 1 || safeColorId > 12)
         {

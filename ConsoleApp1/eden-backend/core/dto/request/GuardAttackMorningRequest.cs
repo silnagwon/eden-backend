@@ -16,11 +16,6 @@ public partial class GuardAttackMorningRequest : IPacket
     [MemoryPackOnDeserialized]
     private void Validate()
     {
-        if (useDefense == null)
-        {
-            throw new InvalidDataException("useDefense cannot be null.");
-        }
-
         if (cardInstanceId == null)
         {
             return;

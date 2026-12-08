@@ -10,12 +10,25 @@ namespace EdenBackend.Core.Utils;
 ///  - 한 번 실행에서 최대 MaxEventsPerRun 개만 처리하고 양보한다. (한 액터의 스레드 독점 방지)
 ///  - OnEvent 안에서 블로킹 호출(동기 DB, Sleep, .Wait()) 금지. 소켓 I/O 와 같은 스레드풀을 쓴다.
 /// </summary>
-public abstract class Actor<TEvent> : IThreadPoolWorkItem
+public abstract class Actor<TEvent>
 {
     private const int MaxEventsPerRun = 64;
 
+    /// <summary>
+    /// 스레드풀에 넘길 작업 항목. IThreadPoolWorkItem 을 Actor 가 직접 구현하면
+    /// 외부에서 캐스팅해 Execute 를 직접 호출할 수 있어(_scheduled 우회 → 동시 실행) 안쪽에 숨긴다.
+    /// 액터당 1회 할당이며, 예약마다 델리게이트를 할당하지 않는다.
+    /// </summary>
+    private sealed class Runner(Actor<TEvent> owner) : IThreadPoolWorkItem
+    {
+        public void Execute() => owner.Run();
+    }
+
     private readonly ConcurrentQueue<TEvent> _mailbox = new();
+    private readonly Runner _runner;
     private int _scheduled;
+
+    protected Actor() => _runner = new Runner(this);
 
     /// <summary>어느 스레드에서 호출해도 된다.</summary>
     public void Post(TEvent ev)
@@ -27,10 +40,10 @@ public abstract class Actor<TEvent> : IThreadPoolWorkItem
     private void TrySchedule()
     {
         if (Interlocked.CompareExchange(ref _scheduled, 1, 0) == 0)
-            ThreadPool.UnsafeQueueUserWorkItem(this, preferLocal: false);
+            ThreadPool.UnsafeQueueUserWorkItem(_runner, preferLocal: false);
     }
 
-    void IThreadPoolWorkItem.Execute()
+    private void Run()
     {
         for (int i = 0; i < MaxEventsPerRun && _mailbox.TryDequeue(out var ev); i++)
         {

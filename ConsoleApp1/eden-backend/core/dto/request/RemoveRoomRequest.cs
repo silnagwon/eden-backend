@@ -1,0 +1,17 @@
+using EdenBackend.Core.Sockets;
+using MemoryPack;
+
+namespace EdenBackend.Core.Dto.Request;
+
+/// <summary>
+/// <i>Outgame</i>
+/// 방을 제거하는 요청.
+/// </summary>
+[MemoryPackable]
+public partial class RemoveRoomRequest : IPacket
+{
+    public required uint roomId;
+
+    // [MemoryPackOnDeserialized]
+    // private void Validate() {}
+}

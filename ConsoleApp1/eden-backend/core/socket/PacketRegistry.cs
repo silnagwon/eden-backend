@@ -1,5 +1,8 @@
 using System.Buffers;
 using EdenBackend.Core.Dto;
+using EdenBackend.Core.Dto.Notification;
+using EdenBackend.Core.Dto.Request;
+using EdenBackend.Core.Dto.Response;
 using MemoryPack;
 
 namespace EdenBackend.Core.Sockets;
@@ -26,57 +29,61 @@ public sealed class PacketRegistry
         _frozen = false;
         //패킷 타입/ID 등록
 
-        // OutGame
-        this.Register<InitCompleteReq>(PacketTarget.OutGame, PacketId.InitCompleteReq)
-            .Register<InitCompleteRes>(PacketTarget.OutGame, PacketId.InitCompleteRes)
-            .Register<SetNicknameReq>(PacketTarget.OutGame, PacketId.SetNicknameReq)
-            .Register<SetNicknameRes>(PacketTarget.OutGame, PacketId.SetNicknameRes)
-            .Register<RoomListReq>(PacketTarget.OutGame, PacketId.RoomListReq)
-            .Register<RoomListRes>(PacketTarget.OutGame, PacketId.RoomListRes)
-            .Register<CreateRoomReq>(PacketTarget.OutGame, PacketId.CreateRoomReq)
-            .Register<CreateRoomRes>(PacketTarget.OutGame, PacketId.CreateRoomRes)
-            .Register<JoinRoomReq>(PacketTarget.OutGame, PacketId.JoinRoomReq)
-            .Register<JoinRoomRes>(PacketTarget.OutGame, PacketId.JoinRoomRes)
-            .Register<LeaveRoomReq>(PacketTarget.OutGame, PacketId.LeaveRoomReq)
-            .Register<LeaveRoomRes>(PacketTarget.OutGame, PacketId.LeaveRoomRes)
-            .Register<DeleteRoomReq>(PacketTarget.OutGame, PacketId.DeleteRoomReq)
-            .Register<DeleteRoomRes>(PacketTarget.OutGame, PacketId.DeleteRoomRes)
-            .Register<ReadyReq>(PacketTarget.OutGame, PacketId.ReadyReq)
-            .Register<ReadyRes>(PacketTarget.OutGame, PacketId.ReadyRes)
-            .Register<StartGameReq>(PacketTarget.OutGame, PacketId.StartGameReq)
-            .Register<StartGameRes>(PacketTarget.OutGame, PacketId.StartGameRes)
-            .Register<KickReq>(PacketTarget.OutGame, PacketId.KickReq)
-            .Register<KickRes>(PacketTarget.OutGame, PacketId.KickRes)
-            .Register<ChatReq>(PacketTarget.OutGame, PacketId.ChatReq)
-            .Register<RoomStateNotify>(PacketTarget.OutGame, PacketId.RoomStateNotify)
-            .Register<KickedNotify>(PacketTarget.OutGame, PacketId.KickedNotify)
-            .Register<RoomDeletedNotify>(PacketTarget.OutGame, PacketId.RoomDeletedNotify)
-            .Register<ChatNotify>(PacketTarget.OutGame, PacketId.ChatNotify);
+        const PacketTarget Out = PacketTarget.OutGame;
+        const PacketTarget In = PacketTarget.InGame;
 
-        // InGame
-        this.Register<MorningCardUseReq>(PacketTarget.InGame, PacketId.MorningCardUseReq)
-            .Register<MorningDefenseReactReq>(PacketTarget.InGame, PacketId.MorningDefenseReactReq)
-            .Register<EndTurnReq>(PacketTarget.InGame, PacketId.EndTurnReq)
-            .Register<NightCardSubmitReq>(PacketTarget.InGame, PacketId.NightCardSubmitReq)
-            .Register<NightCardSkipReq>(PacketTarget.InGame, PacketId.NightCardSkipReq)
-            .Register<DiscardExcessReq>(PacketTarget.InGame, PacketId.DiscardExcessReq)
-            .Register<PoliceAbilityReq>(PacketTarget.InGame, PacketId.PoliceAbilityReq)
-            .Register<ResyncReq>(PacketTarget.InGame, PacketId.ResyncReq)
-            .Register<GameStartedNotify>(PacketTarget.InGame, PacketId.GameStartedNotify)
-            .Register<PlayerEliminatedNotify>(PacketTarget.InGame, PacketId.PlayerEliminatedNotify)
-            .Register<GameEndedNotify>(PacketTarget.InGame, PacketId.GameEndedNotify);
+        // ---- Request (클라 → 서버)
+        this.Register<GetAllRoomRequest>(Out, (ushort)RequestIds.GetAllRoom)
+            .Register<CreateRoomRequest>(Out, (ushort)RequestIds.CreateRoom)
+            .Register<JoinRoomRequest>(Out, (ushort)RequestIds.JoinRoom)
+            .Register<ExitRoomRequest>(Out, (ushort)RequestIds.ExitRoom)
+            .Register<RemoveRoomRequest>(Out, (ushort)RequestIds.RemoveRoom)
+            .Register<CustomizeCharacterRoomRequest>(Out, (ushort)RequestIds.CustomizeCharacter)
+            .Register<StartGameRequest>(Out, (ushort)RequestIds.StartGame)
+            .Register<SetNicknameRequest>(Out, (ushort)RequestIds.SetNickname)
+            .Register<ReadyRequest>(Out, (ushort)RequestIds.Ready)
+            .Register<KickRequest>(Out, (ushort)RequestIds.Kick)
+
+            .Register<UseCardMorningRequest>(In, (ushort)RequestIds.UseCardMorning)
+            .Register<GuardAttackMorningRequest>(In, (ushort)RequestIds.GuardAttackMorning)
+            .Register<EndTurnRequest>(In, (ushort)RequestIds.EndTurn)
+            .Register<UseCardNightRequest>(In, (ushort)RequestIds.UseCardNight)
+            .Register<UseNoCardNightRequest>(In, (ushort)RequestIds.UseNoCardNight)
+            .Register<DiscardCardRequest>(In, (ushort)RequestIds.DiscardCard)
+            .Register<UsePoliceActiveRequest>(In, (ushort)RequestIds.UsePoliceActive)
+            .Register<ChatRequest>(In, (ushort)RequestIds.Chat)
+            .Register<SynchronizeStateRequest>(In, (ushort)RequestIds.SynchronizeState);
+
+        // ---- Response (서버 → 클라)
+        this.Register<GetAllRoomResponse>(Out, (ushort)ResponseIds.GetAllRoom)
+            .Register<CreateRoomResponse>(Out, (ushort)ResponseIds.CreateRoom)
+            .Register<JoinRoomResponse>(Out, (ushort)ResponseIds.JoinRoom)
+            .Register<ExitRoomResponse>(Out, (ushort)ResponseIds.ExitRoom)
+            .Register<RemoveRoomResponse>(Out, (ushort)ResponseIds.RemoveRoom)
+            .Register<CustomizeCharacterResponse>(Out, (ushort)ResponseIds.CustomizeCharacter)
+            .Register<StartGameResponse>(Out, (ushort)ResponseIds.StartGame)
+            .Register<SetNicknameResponse>(Out, (ushort)ResponseIds.SetNickname)
+            .Register<ReadyResponse>(Out, (ushort)ResponseIds.Ready)
+            .Register<KickResponse>(Out, (ushort)ResponseIds.Kick)
+
+            .Register<RoomStateNotification>(Out, (ushort)ResponseIds.RoomState)
+            .Register<KickedNotification>(Out, (ushort)ResponseIds.Kicked)
+            .Register<RoomRemovedNotification>(Out, (ushort)ResponseIds.RoomRemoved)
+
+            .Register<GameStartedNotification>(In, (ushort)ResponseIds.GameStarted)
+            .Register<PlayerEliminatedNotification>(In, (ushort)ResponseIds.PlayerEliminated)
+            .Register<GameEndedNotification>(In, (ushort)ResponseIds.GameEnded)
+            .Register<ChatNotification>(In, (ushort)ResponseIds.Chat);
     }
 
-    private PacketRegistry Register<T>(PacketTarget target, PacketId packetId) where T : class, IPacket
+    private PacketRegistry Register<T>(PacketTarget target, ushort id) where T : class, IPacket
     {
-        ushort id = (ushort)packetId;
-
         if (_frozen)
             throw new InvalidOperationException("PacketRegistry is frozen after server start.");
         if (!Enum.IsDefined(target))
             throw new ArgumentOutOfRangeException(nameof(target));
         if (_byId.ContainsKey(id))
-            throw new ArgumentException($"packet id {id} is already registered.", nameof(packetId));
+            throw new ArgumentException($"packet id {id} is already registered.", nameof(id));
         if (_byType.ContainsKey(typeof(T)))
             throw new ArgumentException($"{typeof(T).Name} is already registered.");
 

@@ -1,4 +1,7 @@
 using EdenBackend.Core.Dto;
+using EdenBackend.Core.Dto.Notification;
+using EdenBackend.Core.Dto.Request;
+using EdenBackend.Core.Dto.Response;
 using EdenBackend.Core.Sockets;
 using EdenBackend.Core.Utils;
 using EdenBackend.OutGame;
@@ -28,7 +31,7 @@ public sealed partial class Room : Actor<RoomEvent>
     private readonly string? _password;
 
     // ---- 설정 (불변) ----
-    public int Id { get; }
+    public uint Id { get; }
     public string Name { get; }
     public int MaxPlayers { get; }
     public int MafiaCount { get; }
@@ -50,15 +53,16 @@ public sealed partial class Room : Actor<RoomEvent>
     public int MemberCount => _members.Count;
     public bool IsFull => _members.Count >= MaxPlayers;
 
-    internal Room(int id, string name, int maxPlayers, int mafiaCount, int policeCount, int doctorCount,
+    internal Room(uint id, string name, uint maxPlayers, SpecialRole specialRole,
         string? password, Player owner, OutGameWorld outGame)
     {
         Id = id;
         Name = name;
-        MaxPlayers = maxPlayers;
-        MafiaCount = mafiaCount;
-        PoliceCount = policeCount;
-        DoctorCount = doctorCount;
+        // DTO 참조를 들고 있지 않고 값을 복사해 불변으로 둔다. (범위는 ValidateSettings 에서 확인됨)
+        MaxPlayers = (int)maxPlayers;
+        MafiaCount = (int)specialRole.mafiaCount;
+        PoliceCount = (int)specialRole.policeCount;
+        DoctorCount = (int)specialRole.doctorCount;
         _password = password;
         _outGame = outGame;
 
@@ -66,10 +70,11 @@ public sealed partial class Room : Actor<RoomEvent>
         _members.Add(new Member(owner));
     }
 
-    public static bool ValidateSettings(int maxPlayers, int mafia, int police, int doctor) =>
-        maxPlayers is >= MinPlayers and <= MaxPlayersLimit
-        && mafia >= 1 && police >= 0 && doctor >= 0
-        && mafia + police + doctor <= maxPlayers;
+    /// <summary>
+    /// CreateRoomRequest.Validate 가 이미 확인한 것(specialRole null, maxPlayers > 12, 직업 합 > maxPlayers) 외의 규칙.
+    /// </summary>
+    public static bool ValidateSettings(uint maxPlayers, SpecialRole role) =>
+        maxPlayers >= MinPlayers && role.mafiaCount >= 1;
 
     /// <summary>null / 빈 문자열은 비밀번호 없음.</summary>
     public static string? NormalizePassword(string? password) =>
@@ -107,7 +112,7 @@ public sealed partial class Room : Actor<RoomEvent>
         return players;
     }
 
-    internal Player? FindMember(int playerId) => _members.Find(m => m.Player.Id == playerId)?.Player;
+    internal Player? FindMember(uint playerId) => _members.Find(m => m.Player.Id == playerId)?.Player;
 
     internal void SetReady(Player player, bool isReady)
     {
@@ -143,31 +148,36 @@ public sealed partial class Room : Actor<RoomEvent>
 
     internal RoomSummary ToSummary() => new()
     {
-        RoomId = Id,
-        RoomName = Name,
-        OwnerNickname = Owner.Nickname ?? "",
-        MemberCount = _members.Count,
-        MaxPlayers = MaxPlayers,
-        HasPassword = HasPassword,
-        IsPlaying = IsPlaying,
+        roomId = Id,
+        roomName = Name,
+        ownerNickname = Owner.Nickname ?? "",
+        memberCount = (uint)_members.Count,
+        maxPlayers = (uint)MaxPlayers,
+        hasPassword = HasPassword,
+        isPlaying = IsPlaying,
     };
 
-    internal RoomStateNotify ToStateNotify() => new()
+    internal RoomStateNotification ToStateNotify() => new()
     {
-        RoomId = Id,
-        RoomName = Name,
-        OwnerId = Owner.Id,
-        MaxPlayers = MaxPlayers,
-        MafiaCount = MafiaCount,
-        PoliceCount = PoliceCount,
-        DoctorCount = DoctorCount,
-        HasPassword = HasPassword,
-        IsPlaying = IsPlaying,
-        Members = _members.Select(m => new RoomMemberInfo
+        roomId = Id,
+        roomName = Name,
+        ownerId = Owner.Id,
+        maxPlayers = (uint)MaxPlayers,
+        specialRole = new SpecialRole
         {
-            PlayerId = m.Player.Id,
-            Nickname = m.Player.Nickname ?? "",
-            IsReady = m.IsReady,
+            mafiaCount = (uint)MafiaCount,
+            policeCount = (uint)PoliceCount,
+            doctorCount = (uint)DoctorCount,
+        },
+        hasPassword = HasPassword,
+        isPlaying = IsPlaying,
+        members = _members.Select(m => new RoomMemberInfo
+        {
+            playerId = m.Player.Id,
+            nickname = m.Player.Nickname ?? "",
+            colorId = m.Player.ColorId,
+            faceId = m.Player.FaceId,
+            isReady = m.IsReady,
         }).ToArray(),
     };
 }

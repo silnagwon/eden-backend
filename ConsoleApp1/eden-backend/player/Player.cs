@@ -13,7 +13,7 @@ namespace EdenBackend.Players;
 ///
 /// 스레드 소유권
 ///   Id, Session          : 불변
-///   IsInitialized, Nickname : OutGame 스레드 전용
+///   Nickname, ColorId, FaceId : OutGame 스레드 전용
 ///   Room                 : OutGame 스레드만 쓰고, 다른 스레드(SocketManager, 방 액터)는 읽기만 한다
 /// </summary>
 public sealed class Player
@@ -21,11 +21,12 @@ public sealed class Player
     private readonly OutGameWorld _outGame;
     private Room? _room;
 
-    public int Id { get; }
+    public uint Id { get; }
     public Session Session { get; }
 
-    public bool IsInitialized { get; internal set; }
     public string? Nickname { get; internal set; }
+    public uint ColorId { get; internal set; } // 0 이면 미설정
+    public uint FaceId { get; internal set; }  // 0 이면 미설정
 
     public Room? Room
     {
@@ -33,7 +34,7 @@ public sealed class Player
         internal set => Volatile.Write(ref _room, value);
     }
 
-    internal Player(int id, Session session, OutGameWorld outGame)
+    internal Player(uint id, Session session, OutGameWorld outGame)
     {
         Id = id;
         Session = session;

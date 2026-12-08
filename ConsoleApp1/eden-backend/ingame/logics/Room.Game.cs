@@ -1,4 +1,6 @@
 using EdenBackend.Core.Dto;
+using EdenBackend.Core.Dto.Notification;
+using EdenBackend.Core.Dto.Request;
 using EdenBackend.Core.Sockets;
 using EdenBackend.OutGame;
 using EdenBackend.Players;
@@ -15,7 +17,11 @@ public sealed partial class Room
 {
     // ---- 게임 상태 (방 액터 전용) ----
     private Player[]? _participants;          // null 이면 대기 상태
-    private readonly HashSet<int> _alive = new();
+    private readonly HashSet<uint> _alive = new();
+    // 게임 시작 시점 닉네임 스냅샷. Player.Nickname 은 OutGame 스레드 소유라 진행 중에는 직접 읽지 않는다.
+    private readonly Dictionary<uint, string> _nicknames = new();
+
+    private const int ChatMaxLength = 200;
 
     private bool IsInGame => _participants != null;
 
@@ -48,16 +54,21 @@ public sealed partial class Room
 
         _participants = players.ToArray();
         _alive.Clear();
+        _nicknames.Clear();
         foreach (var p in _participants)
+        {
             _alive.Add(p.Id);
+            // OutGame 이 Post 하기 전에 쓴 값이므로 여기서 읽어도 최신 값이 보인다. (큐가 happens-before 보장)
+            _nicknames[p.Id] = p.Nickname ?? "";
+        }
 
         // TODO: 직업 배정 (MafiaCount / PoliceCount / DoctorCount), 체력, 손패 분배, 퀘스트 배정
         // TODO: 첫 라운드 / 아침 페이즈 시작, 턴 순서
 
-        SendToParticipants(new GameStartedNotify
+        SendToParticipants(new GameStartedNotification
         {
-            RoomId = Id,
-            PlayerIds = _participants.Select(p => p.Id).ToArray(),
+            roomId = Id,
+            playerIds = _participants.Select(p => p.Id).ToArray(),
         });
     }
 
@@ -67,7 +78,7 @@ public sealed partial class Room
             return;
 
         // TODO: 탈락자의 턴/손패/직업 처리
-        SendToParticipants(new PlayerEliminatedNotify { PlayerId = player.Id, Reason = reason });
+        SendToParticipants(new PlayerEliminatedNotification { playerId = player.Id, reason = reason });
         CheckGameEnd();
     }
 
@@ -81,10 +92,11 @@ public sealed partial class Room
 
     private void EndGame()
     {
-        SendToParticipants(new GameEndedNotify { RoomId = Id });
+        SendToParticipants(new GameEndedNotification { roomId = Id });
 
         _participants = null;
         _alive.Clear();
+        _nicknames.Clear();
 
         // OutGame 이 IsPlaying 해제, 준비 초기화, 방 상태 브로드캐스트를 한다.
         _outGame.Post(new OutGameEvent.GameEnded(this));
@@ -109,11 +121,15 @@ public sealed partial class Room
         if (!IsInGame || Array.IndexOf(_participants!, player) < 0)
             return; // 게임 중이 아니거나 참가자가 아니면 버림
 
-        // 재동기화는 탈락자(관전)도 가능
-        if (packet is ResyncReq resync)
+        // 재동기화, 채팅은 탈락자(관전)도 가능
+        switch (packet)
         {
-            OnResync(player, resync);
-            return;
+            case SynchronizeStateRequest req:
+                OnSynchronizeState(player, req);
+                return;
+            case ChatRequest req:
+                OnChat(player, req);
+                return;
         }
 
         if (!_alive.Contains(player.Id))
@@ -121,57 +137,76 @@ public sealed partial class Room
 
         switch (packet)
         {
-            case MorningCardUseReq req: OnMorningCardUse(player, req); break;
-            case MorningDefenseReactReq req: OnMorningDefenseReact(player, req); break;
-            case EndTurnReq req: OnEndTurn(player, req); break;
-            case DiscardExcessReq req: OnDiscardExcess(player, req); break;
-            case NightCardSubmitReq req: OnNightCardSubmit(player, req); break;
-            case NightCardSkipReq req: OnNightCardSkip(player, req); break;
-            case PoliceAbilityReq req: OnPoliceAbility(player, req); break;
+            case UseCardMorningRequest req: OnUseCardMorning(player, req); break;
+            case GuardAttackMorningRequest req: OnGuardAttackMorning(player, req); break;
+            case EndTurnRequest: OnEndTurn(player); break;
+            case DiscardCardRequest req: OnDiscardCard(player, req); break;
+            case UseCardNightRequest req: OnUseCardNight(player, req); break;
+            case UseNoCardNightRequest: OnUseNoCardNight(player); break;
+            case UsePoliceActiveRequest req: OnUsePoliceActive(player, req); break;
             default:
                 Console.WriteLine($"[Room {Id}] ignored {packet.GetType().Name} from {player}");
                 break;
         }
     }
 
-    private void OnMorningCardUse(Player player, MorningCardUseReq req)
+    private void OnChat(Player player, ChatRequest req)
     {
-        // TODO: turnId 검증, 자기 턴 확인, 카드 소유 확인
-        // TODO: 카드 종류별 대상 검증 (공격/회복(자신 포함)/약탈: 대상 필요, 방어/보급: 불필요)
-        // TODO: 공격이면 대상에게 방어 반응 요청 (attackId 발급)
+        // 응답 패킷이 없으므로 잘못된 채팅은 조용히 버린다. (빈 메시지는 Validate 에서 걸러짐)
+        string message = req.message.Trim();
+        if (message.Length > ChatMaxLength)
+            return;
+
+        // TODO: 채팅 제한 규칙 (밤 페이즈, 탈락자, 마피아 전용 채팅 등)
+        SendToParticipants(new ChatNotification
+        {
+            playerId = player.Id,
+            nickname = _nicknames.GetValueOrDefault(player.Id, ""),
+            message = message,
+        });
     }
 
-    private void OnMorningDefenseReact(Player player, MorningDefenseReactReq req)
+    private void OnUseCardMorning(Player player, UseCardMorningRequest req)
     {
-        // TODO: attackId 의 대상이 player 인지 확인, 방어 카드 소유 확인, 피해 계산
+        // 한 요청에 여러 장(cardDatas)을 쓸 수 있다.
+        // TODO: CardData 를 서버가 지정한 카드별 사용 형식으로 받도록 조정 (카드 종류별 필요한 필드)
+        // TODO: 아침 페이즈 + 자기 턴 확인
+        // TODO: cardDatas 각각 카드 소유 확인, 카드 종류별 대상 검증
+        //       (공격/회복(자신 포함)/약탈: 대상 필요, 방어/보급: 불필요)
+        // TODO: 공격이면 대상에게 방어 반응 요청 (대상별 대기 중인 공격은 하나)
     }
 
-    private void OnEndTurn(Player player, EndTurnReq req)
+    private void OnGuardAttackMorning(Player player, GuardAttackMorningRequest req)
     {
-        // TODO: turnId 검증, 손패 초과 시 버리기 요구, 다음 턴 / 밤 페이즈 전환
+        // TODO: player 에게 대기 중인 공격이 있는지 확인, 방어 카드 소유 확인, 피해 계산
     }
 
-    private void OnDiscardExcess(Player player, DiscardExcessReq req)
+    private void OnEndTurn(Player player)
     {
-        // TODO: turnId 검증, 카드 소유 및 버릴 수 검증
+        // TODO: 자기 턴 확인, 손패 초과 시 버리기 요구, 다음 턴 / 밤 페이즈 전환
     }
 
-    private void OnNightCardSubmit(Player player, NightCardSubmitReq req)
+    private void OnDiscardCard(Player player, DiscardCardRequest req)
     {
-        // TODO: phaseId 검증, 카드 소유 확인, 제출 기록. 전원 제출/미제출 시 밤 결과 처리
+        // TODO: 자기 턴 확인, 카드 소유 및 버릴 수 검증
     }
 
-    private void OnNightCardSkip(Player player, NightCardSkipReq req)
+    private void OnUseCardNight(Player player, UseCardNightRequest req)
     {
-        // TODO: phaseId 검증, 미제출 기록
+        // TODO: 밤 페이즈 확인, cardDatas 카드 소유 확인, 제출 기록. 전원 제출/미제출 시 밤 결과 처리
     }
 
-    private void OnPoliceAbility(Player player, PoliceAbilityReq req)
+    private void OnUseNoCardNight(Player player)
     {
-        // TODO: 경찰 직업 확인, phaseId 검증, 소모 카드 확인, 조사 결과 전송
+        // TODO: 밤 페이즈 확인, 미제출 기록
     }
 
-    private void OnResync(Player player, ResyncReq req)
+    private void OnUsePoliceActive(Player player, UsePoliceActiveRequest req)
+    {
+        // TODO: 경찰 직업 확인, 밤 페이즈 확인, 소모 카드 확인, 조사 결과 전송
+    }
+
+    private void OnSynchronizeState(Player player, SynchronizeStateRequest req)
     {
         // TODO: lastStateVersion 이후 상태(또는 전체 스냅샷) 전송
     }

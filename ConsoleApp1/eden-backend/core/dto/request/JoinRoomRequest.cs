@@ -11,6 +11,7 @@ namespace EdenBackend.Core.Dto.Request;
 public partial class JoinRoomRequest : IPacket
 {
     public required uint roomId;
+    public string? password;
 
     // [MemoryPackOnDeserialized]
     // private void Validate() {}

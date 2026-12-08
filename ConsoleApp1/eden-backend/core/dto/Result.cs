@@ -5,9 +5,7 @@ public enum Result : byte
 {
     Ok = 0,
 
-    // 접속 / 플레이어
-    NotInitialized,
-    AlreadyInitialized,
+    // 플레이어
     InvalidNickname,
     NicknameRequired,
 

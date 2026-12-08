@@ -1,4 +1,7 @@
 using EdenBackend.Core.Dto;
+using EdenBackend.Core.Dto.Notification;
+using EdenBackend.Core.Dto.Request;
+using EdenBackend.Core.Dto.Response;
 using EdenBackend.Core.Sockets;
 using EdenBackend.InGame;
 using EdenBackend.Players;
@@ -7,40 +10,30 @@ namespace EdenBackend.OutGame;
 
 /// <summary>
 /// OutGame 패킷 처리. 모두 OutGame 스레드에서 실행된다.
+///
+/// 검증은 두 단계로 나뉜다.
+///   형식 검증 (빈 문자열, null, 범위 등) : 각 Request 의 [MemoryPackOnDeserialized] Validate.
+///                                          실패하면 InvalidDataException → 연결 종료. 여기까지 오지 않는다.
+///   규칙 검증 (상태, 권한, 길이 제한 등)  : 이 파일. 실패하면 Result 로 응답한다.
 /// </summary>
 public sealed partial class OutGameWorld
 {
     private const int NicknameMaxLength = 16;
-    private const int ChatMaxLength = 200;
 
     private void HandlePacket(Player player, IPacket packet)
     {
-        if (packet is InitCompleteReq)
-        {
-            OnInitComplete(player);
-            return;
-        }
-
-        if (!player.IsInitialized)
-        {
-            // 초기화 완료 전에는 다른 요청을 받지 않는다.
-            if (MakeFailure(packet, Result.NotInitialized) is { } res)
-                player.Send(res);
-            return;
-        }
-
         switch (packet)
         {
-            case SetNicknameReq req: OnSetNickname(player, req); break;
-            case RoomListReq req: OnRoomList(player, req); break;
-            case CreateRoomReq req: OnCreateRoom(player, req); break;
-            case JoinRoomReq req: OnJoinRoom(player, req); break;
-            case LeaveRoomReq req: OnLeaveRoom(player, req); break;
-            case DeleteRoomReq req: OnDeleteRoom(player, req); break;
-            case ReadyReq req: OnReady(player, req); break;
-            case StartGameReq req: OnStartGame(player, req); break;
-            case KickReq req: OnKick(player, req); break;
-            case ChatReq req: OnChat(player, req); break;
+            case SetNicknameRequest req: OnSetNickname(player, req); break;
+            case CustomizeCharacterRoomRequest req: OnCustomizeCharacter(player, req); break;
+            case GetAllRoomRequest: OnGetAllRoom(player); break;
+            case CreateRoomRequest req: OnCreateRoom(player, req); break;
+            case JoinRoomRequest req: OnJoinRoom(player, req); break;
+            case ExitRoomRequest req: OnExitRoom(player, req); break;
+            case RemoveRoomRequest req: OnRemoveRoom(player, req); break;
+            case ReadyRequest req: OnReady(player, req); break;
+            case StartGameRequest req: OnStartGame(player, req); break;
+            case KickRequest req: OnKick(player, req); break;
             default:
                 // 서버 → 클라 전용 패킷을 클라가 보낸 경우 등
                 Console.WriteLine($"[OutGame] ignored {packet.GetType().Name} from {player}");
@@ -48,36 +41,9 @@ public sealed partial class OutGameWorld
         }
     }
 
-    /// <summary>요청 패킷에 대응하는 실패 응답. 응답이 없는 요청이면 null.</summary>
-    private static IPacket? MakeFailure(IPacket request, Result result) => request switch
-    {
-        SetNicknameReq => new SetNicknameRes { Result = result },
-        RoomListReq => new RoomListRes { Result = result },
-        CreateRoomReq => new CreateRoomRes { Result = result },
-        JoinRoomReq r => new JoinRoomRes { Result = result, RoomId = r.RoomId },
-        LeaveRoomReq => new LeaveRoomRes { Result = result },
-        DeleteRoomReq => new DeleteRoomRes { Result = result },
-        ReadyReq => new ReadyRes { Result = result },
-        StartGameReq => new StartGameRes { Result = result },
-        KickReq => new KickRes { Result = result },
-        _ => null,
-    };
-
     // ------------------------------------------------------------------
     // 접속 / 플레이어
     // ------------------------------------------------------------------
-
-    private void OnInitComplete(Player player)
-    {
-        if (player.IsInitialized)
-        {
-            player.Send(new InitCompleteRes { Result = Result.AlreadyInitialized, PlayerId = player.Id });
-            return;
-        }
-
-        player.IsInitialized = true;
-        player.Send(new InitCompleteRes { Result = Result.Ok, PlayerId = player.Id });
-    }
 
     private void OnPlayerDisconnected(Player player)
     {
@@ -87,98 +53,120 @@ public sealed partial class OutGameWorld
         _players.Remove(player.Id);
     }
 
-    private void OnSetNickname(Player player, SetNicknameReq req)
+    private void OnSetNickname(Player player, SetNicknameRequest req)
     {
-        string nickname = req.Nickname?.Trim() ?? "";
-        if (nickname.Length is 0 or > NicknameMaxLength)
+        string nickname = req.nickname.Trim(); // 공백만 있는 경우는 Validate 에서 걸러짐
+        if (nickname.Length > NicknameMaxLength)
         {
-            player.Send(new SetNicknameRes { Result = Result.InvalidNickname });
+            player.Send(new SetNicknameResponse { result = Result.InvalidNickname, playerId = player.Id });
             return;
         }
 
         player.Nickname = nickname;
-        player.Send(new SetNicknameRes { Result = Result.Ok });
+        player.Send(new SetNicknameResponse { result = Result.Ok, playerId = player.Id });
+        player.Room?.BroadcastState();
+    }
+
+    private void OnCustomizeCharacter(Player player, CustomizeCharacterRoomRequest req)
+    {
+        // colorId / faceId 범위(1~12)는 Validate 에서 걸러짐
+        if (player.Room is { IsPlaying: true })
+        {
+            player.Send(new CustomizeCharacterResponse { result = Result.GameInProgress });
+            return;
+        }
+
+        player.ColorId = req.colorId;
+        player.FaceId = req.faceId;
+        player.Send(new CustomizeCharacterResponse { result = Result.Ok });
         player.Room?.BroadcastState();
     }
 
     // ------------------------------------------------------------------
-    // 방 조회 / 생성 / 입장 / 퇴장 / 삭제
+    // 방 조회 / 생성 / 참가 / 나가기 / 제거
     // ------------------------------------------------------------------
 
-    private void OnRoomList(Player player, RoomListReq req)
+    /// <summary>전체 목록을 40개씩 나눠 보낸다. 마지막 조각에 isLast = true.</summary>
+    private void OnGetAllRoom(Player player)
     {
-        int offset = Math.Max(0, req.Offset);
-        player.Send(new RoomListRes
+        const int chunkSize = 40; // 패킷 하나의 크기 제한(MaxPacketSize) 안에 들어가도록
+
+        RoomSummary[] all = _rooms.Values.Select(r => r.ToSummary()).ToArray();
+        int offset = 0;
+        do
         {
-            Result = Result.Ok,
-            TotalCount = _rooms.Count,
-            Rooms = _rooms.Values.Skip(offset).Take(RoomListRes.PageSize).Select(r => r.ToSummary()).ToArray(),
-        });
+            int count = Math.Min(chunkSize, all.Length - offset);
+            player.Send(new GetAllRoomResponse
+            {
+                rooms = all.AsSpan(offset, count).ToArray(),
+                isLast = offset + count >= all.Length,
+            });
+            offset += count;
+        } while (offset < all.Length);
     }
 
-    private void OnCreateRoom(Player player, CreateRoomReq req)
+    private void OnCreateRoom(Player player, CreateRoomRequest req)
     {
         Result result = ValidateCreateRoom(player, req, out string name, out string? password);
         if (result != Result.Ok)
         {
-            player.Send(new CreateRoomRes { Result = result });
+            player.Send(new CreateRoomResponse { result = result, roomId = 0 });
             return;
         }
 
-        var room = new Room(++_nextRoomId, name, req.MaxPlayers, req.MafiaCount, req.PoliceCount,
-            req.DoctorCount, password, owner: player, this);
+        var room = new Room(++_nextRoomId, name, req.maxPlayers, req.specialRole, password, owner: player, this);
         _rooms.Add(room.Id, room);
         player.Room = room;
 
-        player.Send(new CreateRoomRes { Result = Result.Ok, RoomId = room.Id });
+        player.Send(new CreateRoomResponse { result = Result.Ok, roomId = room.Id });
         room.BroadcastState();
     }
 
-    private static Result ValidateCreateRoom(Player player, CreateRoomReq req, out string name, out string? password)
+    private static Result ValidateCreateRoom(Player player, CreateRoomRequest req, out string name, out string? password)
     {
-        name = req.RoomName?.Trim() ?? "";
-        password = Room.NormalizePassword(req.Password);
+        // 빈 이름, specialRole null, maxPlayers > 12, 직업 합 > maxPlayers 는 Validate 에서 걸러짐
+        name = req.roomName.Trim();
+        password = Room.NormalizePassword(req.password);
 
         if (player.Nickname == null) return Result.NicknameRequired;
         if (player.Room != null) return Result.AlreadyInRoom;
-        if (name.Length is 0 or > Room.NameMaxLength) return Result.InvalidRoomName;
-        if (!Room.ValidateSettings(req.MaxPlayers, req.MafiaCount, req.PoliceCount, req.DoctorCount))
-            return Result.InvalidRoomSettings;
+        if (name.Length > Room.NameMaxLength) return Result.InvalidRoomName;
+        if (!Room.ValidateSettings(req.maxPlayers, req.specialRole)) return Result.InvalidRoomSettings;
         if (password is { Length: > Room.PasswordMaxLength }) return Result.InvalidPassword;
         return Result.Ok;
     }
 
-    private void OnJoinRoom(Player player, JoinRoomReq req)
+    private void OnJoinRoom(Player player, JoinRoomRequest req)
     {
         Result result;
         if (player.Nickname == null) result = Result.NicknameRequired;
         else if (player.Room != null) result = Result.AlreadyInRoom;
-        else if (!_rooms.TryGetValue(req.RoomId, out var room)) result = Result.RoomNotFound;
+        else if (!_rooms.TryGetValue(req.roomId, out var room)) result = Result.RoomNotFound;
         else if (room.IsPlaying) result = Result.GameInProgress;
-        else if (!room.CheckPassword(req.Password)) result = Result.WrongPassword;
+        else if (!room.CheckPassword(req.password)) result = Result.WrongPassword;
         else if (room.IsFull) result = Result.RoomFull;
         else
         {
             room.AddMember(player);
             player.Room = room;
-            player.Send(new JoinRoomRes { Result = Result.Ok, RoomId = room.Id });
+            player.Send(new JoinRoomResponse { result = Result.Ok, roomId = room.Id });
             room.BroadcastState();
             return;
         }
 
-        player.Send(new JoinRoomRes { Result = result, RoomId = req.RoomId });
+        player.Send(new JoinRoomResponse { result = result, roomId = req.roomId });
     }
 
-    private void OnLeaveRoom(Player player, LeaveRoomReq req)
+    private void OnExitRoom(Player player, ExitRoomRequest req)
     {
-        if (player.Room is not { } room || room.Id != req.RoomId)
+        if (player.Room is not { } room || room.Id != req.roomId)
         {
-            player.Send(new LeaveRoomRes { Result = Result.NotInRoom });
+            player.Send(new ExitRoomResponse { result = Result.NotInRoom });
             return;
         }
 
         LeaveRoom(player, EliminateReason.Left);
-        player.Send(new LeaveRoomRes { Result = Result.Ok });
+        player.Send(new ExitRoomResponse { result = Result.Ok });
     }
 
     /// <summary>
@@ -201,15 +189,15 @@ public sealed partial class OutGameWorld
             room.BroadcastState();
     }
 
-    private void OnDeleteRoom(Player player, DeleteRoomReq req)
+    private void OnRemoveRoom(Player player, RemoveRoomRequest req)
     {
         Result result;
-        if (player.Room is not { } room || room.Id != req.RoomId) result = Result.NotInRoom;
+        if (player.Room is not { } room || room.Id != req.roomId) result = Result.NotInRoom;
         else if (room.Owner != player) result = Result.NotOwner;
         else if (room.IsPlaying) result = Result.GameInProgress;
         else
         {
-            var notify = new RoomDeletedNotify { RoomId = room.Id };
+            var notify = new RoomRemovedNotification { roomId = room.Id };
             foreach (var member in room.RemoveAllMembers())
             {
                 member.Room = null;
@@ -221,14 +209,14 @@ public sealed partial class OutGameWorld
             result = Result.Ok;
         }
 
-        player.Send(new DeleteRoomRes { Result = result });
+        player.Send(new RemoveRoomResponse { result = result });
     }
 
     // ------------------------------------------------------------------
-    // 대기실: 준비 / 시작 / 강퇴 / 채팅
+    // 대기실: 준비 / 시작 / 강퇴
     // ------------------------------------------------------------------
 
-    private void OnReady(Player player, ReadyReq req)
+    private void OnReady(Player player, ReadyRequest req)
     {
         Result result;
         if (player.Room is not { } room) result = Result.NotInRoom;
@@ -236,63 +224,52 @@ public sealed partial class OutGameWorld
         else if (room.Owner == player) result = Result.InvalidState; // 방장은 준비 대상이 아님
         else
         {
-            room.SetReady(player, req.IsReady);
-            player.Send(new ReadyRes { Result = Result.Ok });
+            room.SetReady(player, req.isReady);
+            player.Send(new ReadyResponse { result = Result.Ok });
             room.BroadcastState();
             return;
         }
 
-        player.Send(new ReadyRes { Result = result });
+        player.Send(new ReadyResponse { result = result });
     }
 
-    private void OnStartGame(Player player, StartGameReq req)
+    private void OnStartGame(Player player, StartGameRequest req)
     {
         Result result;
-        if (player.Room is not { } room || room.Id != req.RoomId) result = Result.NotInRoom;
+        if (player.Room is not { } room || room.Id != req.roomId) result = Result.NotInRoom;
         else if (room.Owner != player) result = Result.NotOwner;
         else if (room.IsPlaying) result = Result.GameInProgress;
         else if ((result = room.CanStart()) == Result.Ok)
         {
             room.IsPlaying = true;
             room.Post(new RoomEvent.StartGame(room.SnapshotPlayers()));
-            player.Send(new StartGameRes { Result = Result.Ok });
+            player.Send(new StartGameResponse { result = Result.Ok });
             room.BroadcastState();
             return;
         }
 
-        player.Send(new StartGameRes { Result = result });
+        player.Send(new StartGameResponse { result = result });
     }
 
-    private void OnKick(Player player, KickReq req)
+    private void OnKick(Player player, KickRequest req)
     {
         Result result;
         if (player.Room is not { } room) result = Result.NotInRoom;
         else if (room.Owner != player) result = Result.NotOwner;
         else if (room.IsPlaying) result = Result.GameInProgress;
-        else if (req.TargetPlayerId == player.Id) result = Result.CannotKickSelf;
-        else if (room.FindMember(req.TargetPlayerId) is not { } target) result = Result.TargetNotFound;
+        else if (req.targetPlayerId == player.Id) result = Result.CannotKickSelf;
+        else if (room.FindMember(req.targetPlayerId) is not { } target) result = Result.TargetNotFound;
         else
         {
             room.RemoveMember(target);
             target.Room = null;
-            target.Send(new KickedNotify { RoomId = room.Id });
-            player.Send(new KickRes { Result = Result.Ok });
+            target.Send(new KickedNotification { roomId = room.Id });
+            player.Send(new KickResponse { result = Result.Ok });
             room.BroadcastState();
             return;
         }
 
-        player.Send(new KickRes { Result = result });
-    }
-
-    private void OnChat(Player player, ChatReq req)
-    {
-        // 응답 패킷이 없으므로 잘못된 채팅은 조용히 버린다.
-        string message = req.Message?.Trim() ?? "";
-        if (player.Room is not { } room || message.Length is 0 or > ChatMaxLength)
-            return;
-
-        // TODO: 게임 중 채팅 제한 (밤 페이즈, 탈락자 등) 규칙
-        room.Broadcast(new ChatNotify { PlayerId = player.Id, Nickname = player.Nickname ?? "", Message = message });
+        player.Send(new KickResponse { result = result });
     }
 
     // ------------------------------------------------------------------

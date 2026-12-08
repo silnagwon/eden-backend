@@ -17,9 +17,9 @@ public sealed partial class OutGameWorld : IDisposable
     private Thread? _thread;
 
     // ---- OutGame 스레드 전용 ----
-    private readonly Dictionary<int, Player> _players = new();
-    private readonly SortedDictionary<int, Room> _rooms = new(); // 방 목록을 id 순으로 페이징
-    private int _nextRoomId;
+    private readonly Dictionary<uint, Player> _players = new();
+    private readonly SortedDictionary<uint, Room> _rooms = new(); // 방 목록을 id 순으로 페이징
+    private uint _nextRoomId;
 
     public int PendingEventCount => _queue.Count;
 

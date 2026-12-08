@@ -9,7 +9,7 @@ namespace EdenBackend.Players;
 public sealed class PlayerNetHandler : INetEventHandler
 {
     private readonly OutGameWorld _outGame;
-    private int _nextPlayerId; // SocketManager 스레드 전용이라 Interlocked 불필요
+    private uint _nextPlayerId; // SocketManager 스레드 전용이라 Interlocked 불필요
 
     public PlayerNetHandler(OutGameWorld outGame)
     {

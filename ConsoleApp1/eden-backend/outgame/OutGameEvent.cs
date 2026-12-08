@@ -1,3 +1,4 @@
+using EdenBackend.Core.Dto.Response;
 using EdenBackend.Core.Sockets;
 using EdenBackend.InGame;
 using EdenBackend.Players;
@@ -9,7 +10,9 @@ public abstract record OutGameEvent
 {
     private OutGameEvent() { }
 
-    /// <summary>소켓 접속. (아직 초기화 완료 전)</summary>
+    // ---- 플레이어 → OutGame ----
+
+    /// <summary>소켓 접속.</summary>
     public sealed record PlayerConnected(Player Player) : OutGameEvent;
 
     /// <summary>소켓 종료. 이 플레이어의 마지막 이벤트.</summary>
@@ -18,6 +21,17 @@ public abstract record OutGameEvent
     /// <summary>target = OutGame 패킷 수신.</summary>
     public sealed record PlayerPacket(Player Player, IPacket Packet) : OutGameEvent;
 
-    /// <summary>방 액터 → OutGame: 게임이 끝났음.</summary>
-    public sealed record GameEnded(Room Room) : OutGameEvent;
+    // ---- 방 액터 → OutGame ----
+
+    /// <summary>참가 거절. OutGame 이 미리 걸어 둔 player.Room 을 해제한다.</summary>
+    public sealed record JoinRejected(Player Player, Room Room) : OutGameEvent;
+
+    /// <summary>방이 멤버를 내보냄 (강퇴). player.Room 을 해제한다.</summary>
+    public sealed record MemberRemoved(Player Player, Room Room) : OutGameEvent;
+
+    /// <summary>방 목록에 보여 줄 요약이 바뀜.</summary>
+    public sealed record RoomSummaryChanged(Room Room, RoomSummary Summary) : OutGameEvent;
+
+    /// <summary>방이 닫힘 (제거 / 빈 방). 남은 멤버의 player.Room 을 해제하고 목록에서 뺀다.</summary>
+    public sealed record RoomClosed(Room Room, IReadOnlyList<Player> Members) : OutGameEvent;
 }

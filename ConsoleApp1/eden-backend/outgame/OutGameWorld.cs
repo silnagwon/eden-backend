@@ -1,3 +1,4 @@
+using EdenBackend.Core.Dto.Response;
 using EdenBackend.Core.Utils;
 using EdenBackend.InGame;
 using EdenBackend.Players;
@@ -6,6 +7,7 @@ namespace EdenBackend.OutGame;
 
 /// <summary>
 /// 로비. 플레이어 목록과 방 목록을 들고, 전용 스레드 하나에서 OutGame 이벤트 큐를 처리한다.
+/// 방 안의 상태(멤버, 방장, 준비, 게임)는 각 방 액터가 가진다. OutGame 은 방 소속(player.Room)과 목록만 관리한다.
 /// 아래 상태는 모두 OutGame 스레드 전용이라 lock 이 없다. 외부에서는 Post 로만 접근한다.
 ///
 /// 패킷별 처리는 logics/OutGameWorld.Lobby.cs
@@ -18,8 +20,15 @@ public sealed partial class OutGameWorld : IDisposable
 
     // ---- OutGame 스레드 전용 ----
     private readonly Dictionary<uint, Player> _players = new();
-    private readonly SortedDictionary<uint, Room> _rooms = new(); // 방 목록을 id 순으로 페이징
+    private readonly SortedDictionary<uint, RoomEntry> _rooms = new(); // 방 목록을 id 순으로
     private uint _nextRoomId;
+
+    /// <summary>방 목록 항목. Summary 는 방 액터가 상태가 바뀔 때마다 보내 주는 사본이다.</summary>
+    private sealed class RoomEntry(Room room, RoomSummary summary)
+    {
+        public Room Room { get; } = room;
+        public RoomSummary Summary { get; set; } = summary;
+    }
 
     public int PendingEventCount => _queue.Count;
 
@@ -82,8 +91,20 @@ public sealed partial class OutGameWorld : IDisposable
                 HandlePacket(e.Player, e.Packet);
                 break;
 
-            case OutGameEvent.GameEnded e:
-                OnGameEnded(e.Room);
+            case OutGameEvent.JoinRejected e:
+                OnLeftRoom(e.Player, e.Room);
+                break;
+
+            case OutGameEvent.MemberRemoved e:
+                OnLeftRoom(e.Player, e.Room);
+                break;
+
+            case OutGameEvent.RoomSummaryChanged e:
+                OnRoomSummaryChanged(e.Room, e.Summary);
+                break;
+
+            case OutGameEvent.RoomClosed e:
+                OnRoomClosed(e.Room, e.Members);
                 break;
         }
     }

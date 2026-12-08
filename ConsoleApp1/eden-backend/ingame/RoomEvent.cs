@@ -4,17 +4,33 @@ using EdenBackend.Players;
 
 namespace EdenBackend.InGame;
 
+/// <summary>
+/// 방에 표시되는 플레이어 정보. Player 의 해당 값은 OutGame 스레드 소유라,
+/// 방 액터는 이 스냅샷만 들고 쓴다. (바뀌면 OutGame 이 ProfileChanged 로 알려 줌)
+/// </summary>
+public readonly record struct MemberProfile(string Nickname, uint ColorId, uint FaceId);
+
 /// <summary>방 이벤트 큐(액터 메일박스) 항목.</summary>
 public abstract record RoomEvent
 {
     private RoomEvent() { }
 
-    /// <summary>OutGame → 방: 게임 시작. Players 는 시작 시점 멤버 스냅샷(입장 순서).</summary>
-    public sealed record StartGame(IReadOnlyList<Player> Players) : RoomEvent;
+    /// <summary>OutGame → 방: 방이 생성됨. (방장은 생성자에서 이미 멤버)</summary>
+    public sealed record Created : RoomEvent;
 
-    /// <summary>OutGame → 방: 게임 중 플레이어가 방을 떠남 (퇴장 / 접속 종료) → 탈락 처리.</summary>
-    public sealed record PlayerLeft(Player Player, EliminateReason Reason) : RoomEvent;
+    /// <summary>OutGame → 방: 참가 시도. 비밀번호/정원/진행 여부는 방이 판단한다.</summary>
+    public sealed record Join(Player Player, MemberProfile Profile, string? Password) : RoomEvent;
 
-    /// <summary>플레이어 → 방: target = InGame 패킷 수신.</summary>
+    /// <summary>OutGame → 방: 퇴장 (자발적 / 접속 종료). Respond 면 ExitRoomResponse 를 보낸다.</summary>
+    public sealed record Leave(Player Player, EliminateReason Reason, bool Respond) : RoomEvent;
+
+    /// <summary>OutGame → 방: 닉네임 / 커스터마이징 변경.</summary>
+    public sealed record ProfileChanged(Player Player, MemberProfile Profile) : RoomEvent;
+
+    /// <summary>
+    /// 플레이어 → 방: 방에서 처리할 패킷.
+    ///   InGame 패킷 (게임 행동, 채팅, 동기화) : Player 가 직접 넣는다.
+    ///   방 관련 OutGame 패킷 (준비, 시작, 강퇴, 제거) : OutGame 이 넘겨준다.
+    /// </summary>
     public sealed record PlayerPacket(Player Player, IPacket Packet) : RoomEvent;
 }

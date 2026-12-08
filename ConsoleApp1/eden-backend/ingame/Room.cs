@@ -10,15 +10,16 @@ using EdenBackend.Players;
 namespace EdenBackend.InGame;
 
 /// <summary>
-/// 방. 상태를 두 부분으로 나눠 각각 한 스레드만 만진다. (lock 없음)
+/// 방. 대기실부터 게임 진행까지 방에 관한 모든 상태와 처리를 방 액터가 가진다. (lock 없음)
 ///
 ///   설정 (Id, 이름, 인원, 직업 수, 비밀번호) : 생성 후 불변. 어디서든 읽어도 된다.
-///   로비 상태 (멤버, 방장, 준비, IsPlaying)  : OutGame 스레드 전용. 이 파일.
-///   게임 상태 (참가자, 생존자, 진행)         : 방 액터 전용. logics/Room.Game.cs
+///   그 외 전부 (멤버, 방장, 준비, 진행, 게임)   : 방 액터 전용.
+///     대기실 처리 : logics/Room.Lobby.cs
+///     게임 진행   : logics/Room.Game.cs
 ///
-/// 두 부분은 이벤트로만 주고받는다.
-///   OutGame → 방 : RoomEvent (StartGame, PlayerLeft)
-///   방 → OutGame : OutGameEvent.GameEnded
+/// OutGame 과는 이벤트로만 주고받는다.
+///   OutGame → 방 : RoomEvent (Created, Join, Leave, ProfileChanged, PlayerPacket)
+///   방 → OutGame : OutGameEvent (JoinRejected, MemberRemoved, RoomSummaryChanged, RoomClosed)
 /// </summary>
 public sealed partial class Room : Actor<RoomEvent>
 {
@@ -39,22 +40,24 @@ public sealed partial class Room : Actor<RoomEvent>
     public int DoctorCount { get; }
     public bool HasPassword => _password != null;
 
-    // ---- 로비 상태 (OutGame 스레드 전용) ----
-    private sealed class Member(Player player)
+    // ---- 방 액터 전용 ----
+    private sealed class Member(Player player, MemberProfile profile)
     {
         public Player Player { get; } = player;
+        public MemberProfile Profile { get; set; } = profile;
         public bool IsReady { get; set; }
     }
 
     private readonly List<Member> _members = new(MaxPlayersLimit); // 입장 순서
+    private Player _owner;
+    private bool _isPlaying;
+    private bool _closed; // 제거되었거나 비어서 닫힘. 이후 참가는 RoomNotFound
 
-    public Player Owner { get; private set; }
-    public bool IsPlaying { get; internal set; }
-    public int MemberCount => _members.Count;
-    public bool IsFull => _members.Count >= MaxPlayers;
-
-    internal Room(uint id, string name, uint maxPlayers, SpecialRole specialRole,
-        string? password, Player owner, OutGameWorld outGame)
+    /// <summary>
+    /// OutGame 스레드에서 생성된다. 생성자에서 쓴 값은 첫 Post 이후 액터에서 보인다. (큐가 happens-before 보장)
+    /// </summary>
+    internal Room(uint id, string name, uint maxPlayers, SpecialRole specialRole, string? password,
+        Player owner, MemberProfile ownerProfile, OutGameWorld outGame)
     {
         Id = id;
         Name = name;
@@ -66,8 +69,8 @@ public sealed partial class Room : Actor<RoomEvent>
         _password = password;
         _outGame = outGame;
 
-        Owner = owner;
-        _members.Add(new Member(owner));
+        _owner = owner;
+        _members.Add(new Member(owner, ownerProfile));
     }
 
     /// <summary>
@@ -80,88 +83,86 @@ public sealed partial class Room : Actor<RoomEvent>
     public static string? NormalizePassword(string? password) =>
         string.IsNullOrEmpty(password) ? null : password;
 
-    public bool CheckPassword(string? password) =>
+    private bool CheckPassword(string? password) =>
         _password == null || string.Equals(_password, NormalizePassword(password), StringComparison.Ordinal);
 
-    // ------------------------------------------------------------------
-    // 로비 상태 조작 (OutGame 스레드 전용)
-    // ------------------------------------------------------------------
-
-    internal void AddMember(Player player) => _members.Add(new Member(player));
-
-    /// <summary>멤버 제거. 방장이었다면 가장 먼저 들어온 사람에게 위임한다.</summary>
-    internal bool RemoveMember(Player player)
+    protected override void OnEvent(RoomEvent ev)
     {
-        int index = _members.FindIndex(m => m.Player == player);
-        if (index < 0)
-            return false;
-
-        _members.RemoveAt(index);
-        if (Owner == player && _members.Count > 0)
+        switch (ev)
         {
-            Owner = _members[0].Player;
-            _members[0].IsReady = false; // 방장은 준비 대상이 아님
+            case RoomEvent.Created:
+                OnCreated();
+                break;
+
+            case RoomEvent.Join e:
+                OnJoin(e.Player, e.Profile, e.Password);
+                break;
+
+            case RoomEvent.Leave e:
+                OnLeave(e.Player, e.Reason, e.Respond);
+                break;
+
+            case RoomEvent.ProfileChanged e:
+                OnProfileChanged(e.Player, e.Profile);
+                break;
+
+            case RoomEvent.PlayerPacket e:
+                OnPlayerPacket(e.Player, e.Packet);
+                break;
         }
-        return true;
     }
 
-    internal Player[] RemoveAllMembers()
-    {
-        var players = SnapshotPlayers();
-        _members.Clear();
-        return players;
-    }
+    // ------------------------------------------------------------------
+    // 공용 (방 액터 전용)
+    // ------------------------------------------------------------------
 
-    internal Player? FindMember(uint playerId) => _members.Find(m => m.Player.Id == playerId)?.Player;
+    private Member? FindMember(Player player) => _members.Find(m => m.Player == player);
 
-    internal void SetReady(Player player, bool isReady)
-    {
-        var member = _members.Find(m => m.Player == player);
-        if (member != null)
-            member.IsReady = isReady;
-    }
+    private Member? FindMember(uint playerId) => _members.Find(m => m.Player.Id == playerId);
 
-    internal void ResetReady()
-    {
-        foreach (var member in _members)
-            member.IsReady = false;
-    }
-
-    /// <summary>시작 조건: 인원 >= 6, 직업 수 <= 인원, 방장 제외 전원 준비.</summary>
-    internal Result CanStart()
-    {
-        if (_members.Count < MinPlayers) return Result.NotEnoughPlayers;
-        if (MafiaCount + PoliceCount + DoctorCount > _members.Count) return Result.NotEnoughPlayers;
-        if (_members.Exists(m => m.Player != Owner && !m.IsReady)) return Result.NotAllReady;
-        return Result.Ok;
-    }
-
-    internal Player[] SnapshotPlayers() => _members.Select(m => m.Player).ToArray();
-
-    internal void Broadcast(IPacket packet)
+    private void Broadcast(IPacket packet)
     {
         foreach (var member in _members)
             member.Player.Send(packet);
     }
 
-    internal void BroadcastState() => Broadcast(ToStateNotify());
+    /// <summary>
+    /// OutGame 의 방 목록 요약을 갱신하고, 방 상태를 멤버 전체에 보낸다.
+    /// 요약을 먼저 넣어서, 클라가 새 상태를 받은 시점에는 OutGame 쪽 요약도 이미 큐에 들어가 있게 한다.
+    /// </summary>
+    private void BroadcastState()
+    {
+        _outGame.Post(new OutGameEvent.RoomSummaryChanged(this, ToSummary()));
+        Broadcast(ToStateNotification());
+    }
 
+    /// <summary>방을 닫는다. 남은 멤버는 OutGame 이 방 소속을 해제한다.</summary>
+    private void Close()
+    {
+        _closed = true;
+        _isPlaying = false;
+        var players = _members.Select(m => m.Player).ToArray();
+        _members.Clear();
+        _outGame.Post(new OutGameEvent.RoomClosed(this, players));
+    }
+
+    /// <summary>OutGame 이 생성 직후(첫 Post 전)에도 호출한다.</summary>
     internal RoomSummary ToSummary() => new()
     {
         roomId = Id,
         roomName = Name,
-        ownerNickname = Owner.Nickname ?? "",
+        ownerNickname = FindMember(_owner)?.Profile.Nickname ?? "",
         memberCount = (uint)_members.Count,
         maxPlayers = (uint)MaxPlayers,
         hasPassword = HasPassword,
-        isPlaying = IsPlaying,
+        isPlaying = _isPlaying,
     };
 
-    internal RoomStateNotification ToStateNotify() => new()
+    private RoomStateNotification ToStateNotification() => new()
     {
         roomId = Id,
         roomName = Name,
-        ownerId = Owner.Id,
+        ownerId = _owner.Id,
         maxPlayers = (uint)MaxPlayers,
         specialRole = new SpecialRole
         {
@@ -170,14 +171,24 @@ public sealed partial class Room : Actor<RoomEvent>
             doctorCount = (uint)DoctorCount,
         },
         hasPassword = HasPassword,
-        isPlaying = IsPlaying,
+        isPlaying = _isPlaying,
         members = _members.Select(m => new RoomMemberInfo
         {
             playerId = m.Player.Id,
-            nickname = m.Player.Nickname ?? "",
-            colorId = m.Player.ColorId,
-            faceId = m.Player.FaceId,
+            nickname = m.Profile.Nickname,
+            colorId = m.Profile.ColorId,
+            faceId = m.Profile.FaceId,
             isReady = m.IsReady,
         }).ToArray(),
+    };
+
+    /// <summary>방 관련 요청에 대한 실패 응답. 응답이 없는 요청이면 null. (OutGame 도 사용)</summary>
+    internal static IPacket? MakeFailure(IPacket request, Result result) => request switch
+    {
+        ReadyRequest => new ReadyResponse { result = result },
+        StartGameRequest => new StartGameResponse { result = result },
+        KickRequest => new KickResponse { result = result },
+        RemoveRoomRequest => new RemoveRoomResponse { result = result },
+        _ => null,
     };
 }

@@ -13,8 +13,8 @@ namespace EdenBackend.Players;
 ///
 /// 스레드 소유권
 ///   Id, Session          : 불변
-///   Nickname, ColorId, FaceId : OutGame 스레드 전용
-///   Room                 : OutGame 스레드만 쓰고, 다른 스레드(SocketManager, 방 액터)는 읽기만 한다
+///   Nickname, ColorId, FaceId : OutGame 스레드 전용 (방 액터는 MemberProfile 스냅샷을 씀)
+///   Room                 : OutGame 스레드만 쓰고, SocketManager 스레드는 라우팅용으로 읽기만 한다
 /// </summary>
 public sealed class Player
 {

@@ -138,6 +138,9 @@ public sealed partial class OutGameWorld
 
         var room = new Room(++_nextRoomId, name, req.maxPlayers, req.specialRole, password,
             owner: player, ProfileOf(player), this);
+        
+        roomTimer.Register(room);
+        
         // 첫 Post 전이라 아직 액터가 돌지 않으므로 여기서 요약을 만들어도 안전하다.
         _rooms.Add(room.Id, new RoomEntry(room, room.ToSummary()));
         player.Room = room;

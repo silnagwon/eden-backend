@@ -1,4 +1,5 @@
 ﻿using EdenBackend.Core.Sockets;
+using EdenBackend.InGame.Utils;
 using EdenBackend.OutGame;
 using EdenBackend.Players;
 
@@ -16,7 +17,10 @@ static class Program
             MaxSessions = 30_000,
         };
 
-        using var outGame = new OutGameWorld();
+        using var roomTimer = new RoomTimer();
+        roomTimer.Start();
+
+        using var outGame = new OutGameWorld(roomTimer);
         outGame.Start();
 
         using var server = new SocketManager(options, registry, new PlayerNetHandler(outGame));
@@ -32,5 +36,6 @@ static class Program
 
         server.Stop();
         outGame.Stop();
+        roomTimer.Stop();
     }
 }

@@ -51,6 +51,15 @@ public sealed partial class Room : Actor<RoomEvent>
     private readonly List<Member> _members = new(MaxPlayersLimit); // 입장 순서
     private Player _owner;
     private bool _isPlaying;
+
+    public bool Closed
+    {
+        get => _closed;
+        private set
+        {
+            _closed = value;
+        }
+    }
     private bool _closed; // 제거되었거나 비어서 닫힘. 이후 참가는 RoomNotFound
 
     /// <summary>
@@ -109,6 +118,10 @@ public sealed partial class Room : Actor<RoomEvent>
             case RoomEvent.PlayerPacket e:
                 OnPlayerPacket(e.Player, e.Packet);
                 break;
+            
+            case RoomEvent.Tick e:
+                OnTick();
+                break;
         }
     }
 
@@ -139,7 +152,7 @@ public sealed partial class Room : Actor<RoomEvent>
     /// <summary>방을 닫는다. 남은 멤버는 OutGame 이 방 소속을 해제한다.</summary>
     private void Close()
     {
-        _closed = true;
+        Closed = true;
         _isPlaying = false;
         var players = _members.Select(m => m.Player).ToArray();
         _members.Clear();

@@ -33,4 +33,9 @@ public abstract record RoomEvent
     ///   방 관련 OutGame 패킷 (준비, 시작, 강퇴, 제거) : OutGame 이 넘겨준다.
     /// </summary>
     public sealed record PlayerPacket(Player Player, IPacket Packet) : RoomEvent;
+
+    /// <summary>
+    /// 게임 루프 때마다 호출되는 이벤트.
+    /// </summary>
+    public sealed record Tick() : RoomEvent;
 }

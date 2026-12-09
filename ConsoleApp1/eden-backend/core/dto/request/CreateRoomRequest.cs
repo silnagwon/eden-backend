@@ -13,6 +13,7 @@ public partial class CreateRoomRequest : IPacket
     public required string roomName;
     public required uint maxPlayers;
     public required SpecialRole specialRole;
+    public string? password; // null 또는 빈 문자열이면 공개방
 
     [MemoryPackOnDeserialized]
     private void Validate()

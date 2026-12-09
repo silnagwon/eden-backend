@@ -14,11 +14,13 @@ namespace EdenBackend.InGame;
 /// </summary>
 public sealed partial class Room
 {
+    private int curTick = 0;
     // ---- 게임 상태 (방 액터 전용) ----
     private readonly HashSet<uint> _alive = new();
 
     private void StartGame()
     {
+        curTick = 0;
         _isPlaying = true;
         _alive.Clear();
         foreach (var member in _members)
@@ -63,6 +65,14 @@ public sealed partial class Room
             member.IsReady = false;
 
         BroadcastState();
+    }
+
+    // 매 틱마다 호출되는 함수
+    // 틱은 1초로 고정합니다.
+    private void OnTick()
+    {
+        // TODO: 낮 밤 처리 시스템 구현하기
+        curTick++;
     }
 
     // ------------------------------------------------------------------

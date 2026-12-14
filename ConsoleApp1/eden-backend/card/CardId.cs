@@ -8,3 +8,18 @@ public enum CardId : short
 {
     // TODO: 카드 종류 및 스탯과 기능 결정 후 ID 등록
 }
+
+public static class CardIdExtensions
+{
+    public static CardType GetCardType(this CardId cardId)
+    {
+        return Enum.Parse<CardType>(cardId._GetCardTypeNumber()
+            .ToString()
+        );
+    }
+
+    private static short _GetCardTypeNumber(this CardId cardId)
+    {
+        return (short) ((((short) cardId) / 100) - 1);
+    }
+}

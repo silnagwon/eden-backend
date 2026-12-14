@@ -26,34 +26,35 @@ public sealed class Player
 {
     // ======================================== Data ========================================
     // -- 외부 데이터
-    private readonly OutGameWorld _outGame;              // Out Game Packet 관리 객체
+    private readonly OutGameWorld _outGame;               // Out Game Packet 관리 객체
 
     // -- 내부 실제 데이터
-    private Room? _room;                                 // default => null
-    private int _hp = 5;                                 // 체력의 기본값은 5로 시작
-    private int _deathCount = 0;                         // 유저는 최초에 죽은 적 없을 테니 0으로 시작
+    private Room? _room;                                  // default => null
+    private int _hp = 5;                                  // 체력의 기본값은 5로 시작
+    private int _deathCount = 0;                          // 유저는 최초에 죽은 적 없을 테니 0으로 시작
+    private bool _isGuarded = false;                      // 유저는 최초에 방어막이 없을 테니 false로 시작
 
     // 싱글 데이터
-    public uint Id { get; }                              // 플레이어의 Id
-    public Session Session { get; }                      // 플레이어의 클라이언트 연결 상태 객체
+    public uint Id { get; }                               // 플레이어의 Id (default => 0)
+    public Session Session { get; }                       // 플레이어의 클라이언트 연결 상태 객체
 
     // -- 정보 데이터
-    public string? Nickname { get; internal set; }       // 플레이어의 이름
-    public uint ColorId { get; internal set; }           // 플레이어의 색 (0 => 미설정)
-    public uint FaceId { get; internal set; }            // 플레이어의 Face Id (0 => 미설정)
-    public bool CanSteal { get; internal set; } = false; // 플레이어가 약탈 대상인가 (default => false)
-    public PlayerJob? Job { get; internal set; }         // 플레이어의 직업 (default => null)
-    public readonly List<Card> Cards;                    // 플레이어의 카드 리스트 (default => []) (시작 4장, 사이클마다 2장 드로우, 최대 6장)
+    public string? Nickname { get; internal set; }        // 플레이어의 이름 (default => null)
+    public uint ColorId { get; internal set; }            // 플레이어의 색 (default => 0 = 미설정)
+    public uint FaceId { get; internal set; }             // 플레이어의 Face Id (default => 0 = 미설정)
+    public bool CanSteal { get; internal set; } = false;  // 플레이어가 약탈 대상인가 (default => false)
+    public PlayerJob? Job { get; internal set; }          // 플레이어의 직업 (default => null)
+    public readonly List<Card> Cards;                     // 플레이어의 카드 리스트 (default => []) (시작 4장, 사이클마다 2장 드로우, 최대 6장)
 
     // -- 데이터 API
     /// <summary> 플레이어가 속한 방 (Thread-Safe) </summary>
-    public Room? Room                                    // 플레이어가 속한 방 (default => null)
+    public Room? Room                                     // 플레이어가 속한 방
     {
         get => Volatile.Read(ref _room);
         internal set => Volatile.Write(ref _room, value);
     }
     /// <summary> 최대 Hp를 반환하는 함수 (Thread-Safe) </summary>
-    public int MaxHp                                     // 플레이어의 최대 Hp
+    public int MaxHp                                      // 플레이어의 최대 Hp
     {
         get {
             int initial, next;
@@ -65,16 +66,22 @@ public sealed class Player
         }
     }
     /// <summary> 캐릭터의 생명 (Thread-Safe) </summary>
-    public int Hp                                        // 플레이어의 체력 (default => 5)
+    public int Hp                                         // 플레이어의 체력
     {
         get => Volatile.Read(ref _hp);
         internal set => Volatile.Write(ref _hp, value);
     }
     /// <summary> 죽은 횟수 (Thread-Safe) </summary>
-    public int DeathCount                                // 플레이어의 죽은 횟수 (다음 라운드 HP 계산에 활용)
+    public int DeathCount                                 // 플레이어의 죽은 횟수 (다음 라운드 HP 계산에 활용)
     {
         get => Volatile.Read(ref _deathCount);
         internal set => Volatile.Write(ref _deathCount, value);
+    }
+    /// <summary> 캐릭터의 방어막 (Thread-Safe) </summary>
+    public bool IsGuarded                                 // 플레이어에게 방어막이 있는가
+    {
+        get => Volatile.Read(ref _isGuarded);
+        internal set => Volatile.Write(ref _isGuarded, value);
     }
 
     // ======================================== Constructor ========================================

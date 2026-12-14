@@ -2,7 +2,7 @@
 
 public enum CardType : byte
 {
-    Attack,
+    Attack = 0,
     Defense,
     Heal,
     Loot,

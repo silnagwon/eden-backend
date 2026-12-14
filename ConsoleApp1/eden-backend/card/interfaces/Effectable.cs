@@ -1,4 +1,4 @@
-﻿namespace EdenBackend.Card;
+﻿namespace EdenBackend.Card.Interfaces;
 
 public interface Effectable
 {

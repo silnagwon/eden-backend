@@ -52,6 +52,18 @@ public sealed class Player
         get => Volatile.Read(ref _room);
         internal set => Volatile.Write(ref _room, value);
     }
+    /// <summary> 최대 Hp를 반환하는 함수 (Thread-Safe) </summary>
+    public int MaxHp                                     // 플레이어의 최대 Hp
+    {
+        get {
+            int initial, next;
+            do {
+                initial = Hp;
+                next = 5 - DeathCount;
+            } while (Interlocked.CompareExchange(ref _hp, next, initial) != initial);
+            return next;
+        }
+    }
     /// <summary> 캐릭터의 생명 (Thread-Safe) </summary>
     public int Hp                                        // 플레이어의 체력 (default => 5)
     {

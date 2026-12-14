@@ -120,7 +120,7 @@ public sealed class Player
         => Hp <= 0;
 
     /// <summary>
-    /// String 캐스팅 오버라이드
+    /// String 캐스팅 오버라이드 (Thread-Safe)
     /// </summary>
     /// <returns>객체의 텍스트 변환 결과</returns>
     public override string ToString()

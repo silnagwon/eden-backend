@@ -41,7 +41,7 @@ public sealed class Player
     public string? Nickname { get; internal set; }       // 플레이어의 이름
     public uint ColorId { get; internal set; }           // 플레이어의 색 (0 => 미설정)
     public uint FaceId { get; internal set; }            // 플레이어의 Face Id (0 => 미설정)
-    public bool CanStill { get; internal set; } = false; // 플레이어가 약탈 대상인가 (default => false)
+    public bool CanSteal { get; internal set; } = false; // 플레이어가 약탈 대상인가 (default => false)
     public PlayerJob? Job { get; internal set; }         // 플레이어의 직업 (default => null)
     public readonly List<Card> Cards;                    // 플레이어의 카드 리스트 (default => []) (시작 4장, 사이클마다 2장 드로우, 최대 6장)
 

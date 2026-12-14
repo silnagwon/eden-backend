@@ -1,4 +1,6 @@
-﻿namespace EdenBackend.Card;
+﻿using EdenBackend.Card.Items;
+
+namespace EdenBackend.Card;
 
 // 생명주기 확인 및 목업에 유연하게끔 singleton pattern으로 구성합니다.
 public sealed class CardRegistry
@@ -10,6 +12,17 @@ public sealed class CardRegistry
     private CardRegistry()
     {
         _cards = new Dictionary<CardId, Func<BaseCard>>();
+        
+        Init();
+    }
+
+    private void Init()
+    {
+        this.Register<AttackCard>(CardId.AttackCard)
+            .Register<DefenseCard>(CardId.DefenseCard)
+            .Register<HealCard>(CardId.HealCard)
+            .Register<LootCard>(CardId.LootCard)
+            .Register<DistributionCard>(CardId.DistributionCard);
     }
 
     public static CardRegistry Get()
@@ -22,9 +35,11 @@ public sealed class CardRegistry
         return instance;
     }
 
-    public void Register<T>(CardId cardId) where T : BaseCard, new()
+    public CardRegistry Register<T>(CardId cardId) where T : BaseCard, new()
     {
         _cards.TryAdd(cardId, () => new T()); // 반환값은 사용하지 않습니다
+
+        return this;
     }
 
     // 오버로드로 나중에 동적 확인할 수 있도록 준비해두었습니다

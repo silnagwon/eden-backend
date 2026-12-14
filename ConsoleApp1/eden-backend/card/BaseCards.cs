@@ -11,10 +11,17 @@ public abstract class BaseCard
 {
     public CardId CardId { get; private set; }
     public CardType CardType { get; private set; } // ID를 통해 직접 구할 필요 없이 가져올 수 있도록 제공하는 property입니다
+    
+    // stats
+    public ushort AttackStat { get; private set; }
+    public ushort HealthStat { get; private set; }
 
-    public BaseCard(CardId cardId)
+    public BaseCard(CardId cardId, ushort atk, ushort heal)
     {
         CardId = cardId;
         CardType = cardId.GetCardType();
+
+        AttackStat = atk;
+        HealthStat = heal;
     }
 }

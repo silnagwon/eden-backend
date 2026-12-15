@@ -1,4 +1,4 @@
-namespace EdenBackend.Players;
+namespace EdenBackend.InGame;
 
 public enum PlayerJob {
     MAFIA,

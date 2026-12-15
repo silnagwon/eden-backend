@@ -1,4 +1,5 @@
 using EdenBackend.Core.Sockets;
+using EdenBackend.InGame.Quests;
 using EdenBackend.Players;
 
 namespace EdenBackend.InGame;
@@ -30,6 +31,18 @@ public sealed class InGamePlayer
     public bool CanSteal { get; internal set; } = false;  // 약탈 대상인가 (default => false)
     public PlayerJob? Job { get; internal set; }          // 직업 (default => null)
     public readonly List<Card> Cards;                     // 카드 리스트 (default => []) (시작 4장, 사이클마다 2장 드로우, 최대 6장)
+    public int Score { get; internal set; } = 0;          // 누적 점수 (메인퀘 / 서브퀘, 라운드 종료 시 적용)
+    public IQuest[] Quests { get; private set; } = [];    // 이번 라운드에 진행 중인 퀘스트
+
+    // -- 이벤트 (퀘스트 등이 구독한다. 발생은 방 액터가 Raise* 로 한다)
+    public event Action<CardEventArgs>? OnCard;
+    public event Action<AttackEventArgs>? OnAttack;
+    public event Action<HealEventArgs>? OnHeal;
+    public event Action<DamageEventArgs>? OnDamage;
+    public event Action<FaintEventArgs>? OnFaint;
+    public event Action<NightSubmitEventArgs>? OnNightSubmit;
+    public event Action<ChattingEventArgs>? OnChatting;
+    public event Action? OnRoundEnd;                      // 라운드 종료 직전 (끝나야 판정되는 퀘스트용)
 
     // -- 데이터 API
     /// <summary> 최대 Hp를 반환하는 함수 (호출 시 Hp 를 최대 Hp 로 맞춘다) </summary>
@@ -70,7 +83,42 @@ public sealed class InGamePlayer
     /// 행동을 할 수 있는지 확인하는 함수
     /// </summary>
     public bool CanDo()
-        => Hp <= 0;
+        => Hp >= 0;
+
+    // ======================================== Quest ========================================
+
+    /// <summary>
+    /// 퀘스트를 추가하고 시작시킨다. 퀘스트는 Initiate 에서 필요한 이벤트를 구독한다.
+    /// </summary>
+    /// <param name="quest">추가할 퀘스트</param>
+    /// <param name="context">퀘스트가 쓸 방 정보 (다른 플레이어, 난수, 완료 통보)</param>
+    internal void QuestInsert(IQuest quest, IQuestContext context)
+    {
+        Quests = [.. Quests, quest];
+        quest.Initiate(this, context);
+    }
+
+    /// <summary>
+    /// 진행 중인 퀘스트를 모두 해제한다. (구독 해제) 라운드 종료 / 게임 종료 / 퇴장 시 호출한다.
+    /// </summary>
+    internal void ClearQuests()
+    {
+        foreach (var quest in Quests)
+            quest.Release();
+        Quests = [];
+    }
+
+    // ======================================== Event Raise ========================================
+    // 방 액터에서만 호출한다.
+
+    internal void RaiseCard(uint cardId) => OnCard?.Invoke(new CardEventArgs(cardId));
+    internal void RaiseAttack(InGamePlayer target) => OnAttack?.Invoke(new AttackEventArgs(target));
+    internal void RaiseHeal(InGamePlayer target) => OnHeal?.Invoke(new HealEventArgs(target));
+    internal void RaiseDamage(InGamePlayer? attacker, int amount) => OnDamage?.Invoke(new DamageEventArgs(attacker, amount));
+    internal void RaiseFaint(bool isFirstInRound) => OnFaint?.Invoke(new FaintEventArgs(isFirstInRound));
+    internal void RaiseNightSubmit(int cardCount) => OnNightSubmit?.Invoke(new NightSubmitEventArgs(cardCount));
+    internal void RaiseChatting(string message) => OnChatting?.Invoke(new ChattingEventArgs(message));
+    internal void RaiseRoundEnd() => OnRoundEnd?.Invoke();
 
     /// <summary>
     /// String 캐스팅 오버라이드

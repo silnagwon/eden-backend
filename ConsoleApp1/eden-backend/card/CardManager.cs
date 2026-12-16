@@ -2,23 +2,16 @@
 
 namespace EdenBackend.Card;
 
-public struct CardWrapper
-{
-    public BaseCard Card;
-    public uint Id;
-    public Player CardOwner;
-}
-
 public class CardManager
 {
     private uint _cardId = 0;
-    private readonly Dictionary<CardId, Func<Player, CardWrapper>> _cardGenerators;
-    private readonly Dictionary<uint, CardWrapper> _byIds;
+    private readonly Dictionary<CardId, Func<BaseCard>> _cardGenerators;
+    private readonly Dictionary<uint, BaseCard> _byIds;
 
     public CardManager()
     {
-        _cardGenerators = new Dictionary<CardId, Func<Player, CardWrapper>>();
-        _byIds = new Dictionary<uint, CardWrapper>();
+        _cardGenerators = new Dictionary<CardId, Func<BaseCard>>();
+        _byIds = new Dictionary<uint, BaseCard>();
         
         _Init();
     }
@@ -35,22 +28,15 @@ public class CardManager
     // 체이닝으로 등록 가능하도록 구성해 두었습니다.
     public CardManager Register<T>(CardId cardId) where T : BaseCard, new()
     {
-        _cardGenerators.TryAdd(cardId, (Player owner) => MakeAndSet<T>(owner)); // 반환값은 사용하지 않습니다
+        _cardGenerators.TryAdd(cardId, () =>
+        {
+            var card = new T();
+            _byIds.TryAdd(_cardId++, card);
+
+            return card;
+        }); // 반환값은 사용하지 않습니다
 
         return this;
-    }
-
-    private CardWrapper MakeAndSet<T>(Player owner) where T : BaseCard, new()
-    {
-        var wrapper = new CardWrapper()
-        {
-            Card = new T(),
-            Id = _cardId++,
-            CardOwner =  owner
-        };
-        _byIds.TryAdd(wrapper.Id, wrapper);
-
-        return wrapper;
     }
 
     // 오버로드로 나중에 동적 확인할 수 있도록 준비해두었습니다
@@ -82,29 +68,16 @@ public class CardManager
     // 이미 생성한 카드에 대하여 카드만 가져옵니다.
     public T GetCardById<T>(uint id) where T : BaseCard
     {
-        if (!_byIds.TryGetValue(id, out var wrapper))
+        if (!_byIds.TryGetValue(id, out var card))
         {
             throw new KeyNotFoundException($"Card {id} not found");
         }
 
-        if (wrapper.Card is not T card)
+        if (card is not T typedCard)
         {
             throw new InvalidCastException($"Card {id} isn't assignable to {typeof(T).Name}");
         }
         
-        return card;
-    }
-
-    /// <summary>
-    /// 해당 카드의 소유자가 누구인가?
-    /// </summary>
-    public Player GetCardOwnerById(uint id)
-    {
-        if (!_byIds.TryGetValue(id, out var wrapper))
-        {
-            throw new KeyNotFoundException($"Card {id} not found");
-        }
-        
-        return wrapper.CardOwner;
+        return typedCard;
     }
 }

@@ -6,11 +6,12 @@ public sealed class DefenseCard() : BaseCard(CardId.DefenseCard, 0, 0), IDefense
 {
     public void ApplyEffect(Player player)
     {
-        throw new NotImplementedException();
+        player.IsGuarded = true;
     }
 
+    // 조건 없이 무조건 실행 가능합니다.
     public bool CheckEffect(Player player)
     {
-        throw new NotImplementedException();
+        return true;
     }
 }

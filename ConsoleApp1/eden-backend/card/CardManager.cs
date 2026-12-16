@@ -40,24 +40,24 @@ public class CardManager
     }
 
     // 오버로드로 나중에 동적 확인할 수 있도록 준비해두었습니다
-    public BaseCard CreateCard(CardId cardId, Player owner)
+    public BaseCard CreateCard(CardId cardId)
     {
-        return CreateCard<BaseCard>(cardId, owner);
+        return CreateCard<BaseCard>(cardId);
     }
 
-    public T CreateCard<T>(CardId cardId, Player owner) where T : BaseCard
+    public T CreateCard<T>(CardId cardId) where T : BaseCard
     {
         if (!_cardGenerators.TryGetValue(cardId, out var func))
         {
             throw new KeyNotFoundException($"Card {cardId} not found");
         }
 
-        if (func is not Func<Player, T> typedFunc)
+        if (func is not Func<T> typedFunc)
         {
             throw new InvalidCastException($"Card {cardId} isn't assignable to {typeof(T).Name}");
         }
         
-        return typedFunc(owner);
+        return typedFunc();
     }
 
     public BaseCard GetCardById(uint id)

@@ -2,14 +2,14 @@ using EdenBackend.Card.Interfaces;
 
 namespace EdenBackend.Card.Items;
 
-public class DefenseCard() : BaseCard(CardId.DefenseCard, 0, 0), Effectable
+public sealed class DefenseCard() : BaseCard(CardId.DefenseCard, 0, 0), IDefenseEffect
 {
-    public void ApplyEffect()
+    public void ApplyEffect(Player player)
     {
         throw new NotImplementedException();
     }
 
-    public bool CheckEffect()
+    public bool CheckEffect(Player player)
     {
         throw new NotImplementedException();
     }

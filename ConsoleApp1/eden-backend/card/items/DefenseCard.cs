@@ -2,7 +2,7 @@ using EdenBackend.Card.Interfaces;
 
 namespace EdenBackend.Card.Items;
 
-public sealed class DefenseCard() : BaseCard(CardId.DefenseCard, 0, 0), IDefenseEffect
+public sealed class DefenseCard() : BaseCard(CardId.DefenseCard), IDefenseEffect
 {
     public void ApplyEffect(Player player)
     {

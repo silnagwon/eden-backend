@@ -2,7 +2,7 @@
 
 namespace EdenBackend.Card.Items;
 
-public sealed class DistributionCard() : BaseCard(CardId.DistributionCard, 0, 0), IDistributionEffect
+public sealed class DistributionCard() : BaseCard(CardId.DistributionCard), IDistributionEffect
 {
     public void ApplyEffect(Player player, CardManager manager)
     {

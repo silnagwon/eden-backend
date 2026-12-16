@@ -2,7 +2,7 @@
 
 namespace EdenBackend.Card.Items;
 
-public sealed class LootCard() : BaseCard(CardId.LootCard, 0, 0), ILootEffect
+public sealed class LootCard() : BaseCard(CardId.LootCard), ILootEffect
 {
     // 교체 완료에 대한 응답은 외부에서 수행하길 바랍니다.
     public void ApplyEffect(Player owner, Player target, ushort cardInstanceId, CardManager manager)

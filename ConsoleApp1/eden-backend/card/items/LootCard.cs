@@ -12,7 +12,7 @@ public sealed class LootCard() : BaseCard(CardId.LootCard), ILootEffect
             throw new KeyNotFoundException($"Card {cardInstanceId} not found");
         }
         
-        var card = target.Cards[cardInstanceId];
+        var card = target.Cards[index];
         target.Cards.RemoveAt(index);
         owner.Cards.Add(card);
     }

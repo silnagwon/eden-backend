@@ -11,7 +11,7 @@ public sealed class AttackCard() : BaseCard(CardId.AttackCard), IStat, ITimeBase
     {
         if (time == Time.Morning)
         {
-            DefaultApplyStat(owner);
+            DefaultApplyStat(target);
             return;
         }
         

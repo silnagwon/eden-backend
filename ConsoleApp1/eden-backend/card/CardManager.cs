@@ -32,13 +32,7 @@ public class CardManager
     // 체이닝으로 등록 가능하도록 구성해 두었습니다.
     public CardManager Register<T>(CardId cardId) where T : BaseCard, new()
     {
-        _cardGenerators.TryAdd(cardId, () =>
-        {
-            var card = new T();
-            _byIds.TryAdd(_cardId++, card);
-
-            return card;
-        }); // 반환값은 사용하지 않습니다
+        _cardGenerators.TryAdd(cardId, () => new T()); // 반환값은 사용하지 않습니다
 
         return this;
     }
@@ -64,12 +58,15 @@ public class CardManager
             throw new KeyNotFoundException($"Card {cardId} not found");
         }
 
-        if (func is not Func<T> typedFunc)
+        var card = func();
+        
+        if (card is not T typedCard)
         {
             throw new InvalidCastException($"Card {cardId} isn't assignable to {typeof(T).Name}");
         }
         
-        return typedFunc();
+        _byIds.TryAdd(_cardId++, typedCard);
+        return typedCard;
     }
 
     public BaseCard GetCardById(uint id)

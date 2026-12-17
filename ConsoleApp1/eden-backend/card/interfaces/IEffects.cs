@@ -15,8 +15,8 @@ public interface IDefenseEffect
 
 public interface ILootEffect
 {
-    public void ApplyEffect(Player user, Player target, ushort cardInstanceId, CardManager manager);
-    public bool CheckEffect(Player user, Player target, ushort cardInstanceId, CardManager manager);
+    public void ApplyEffect(Player user, Player target, uint cardInstanceId, CardManager manager);
+    public bool CheckEffect(Player user, Player target, uint cardInstanceId, CardManager manager);
 }
 
 public interface IDistributionEffect

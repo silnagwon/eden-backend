@@ -14,14 +14,14 @@ public sealed class AttackCard() : BaseCard(CardId.AttackCard), IStat, ITimeBase
             DefaultApplyStat(target);
             return;
         }
-        
+
         switch (owner.Job)
         {
             case PlayerJob.MAFIA:
                 MafiaApplyStat(target);
                 break;
             default:
-                DefaultApplyStat(target);
+                NightApplyStat(target);
                 break;
         }
     }
@@ -41,5 +41,15 @@ public sealed class AttackCard() : BaseCard(CardId.AttackCard), IStat, ITimeBase
     private void MafiaApplyStat(Player target)
     {
         target.Hp = 0;
+    }
+
+    private void NightApplyStat(Player target)
+    {
+        if (target.IsGuarded)
+        {
+            return;
+        }
+
+        DefaultApplyStat(target);
     }
 }

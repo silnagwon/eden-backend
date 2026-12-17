@@ -46,7 +46,7 @@ public class CardManager
     public BaseCard CreateCardByRandom()
     {   
         var length = _CARD_IDS.Length;
-        var index = _random.Next(0, length - 1);
+        var index = _random.Next(0, length);
         
         return CreateCard(_CARD_IDS[index]);
     }

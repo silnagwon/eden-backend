@@ -28,6 +28,10 @@ public sealed class HealCard() : BaseCard(CardId.HealCard), IStat, ITimeBaseStat
 
     private void DefaultApplyStat(Player target)
     {
+        if (target.Hp == 0)
+        {
+            return;
+        }
         target.Hp += Heal;
     }
 

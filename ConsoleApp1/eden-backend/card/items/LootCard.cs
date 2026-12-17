@@ -5,49 +5,17 @@ namespace EdenBackend.Card.Items;
 public sealed class LootCard() : BaseCard(CardId.LootCard), ILootEffect
 {
     // 교체 완료에 대한 응답은 외부에서 수행하길 바랍니다.
-    public void ApplyEffect(Player owner, Player target, uint cardInstanceId, CardManager manager)
+    public void ApplyEffect(Player owner, Player target, CardManager manager)
     {
-        if (!_GetCardCurrentIndex(target, cardInstanceId, manager, out var index))
-        {
-            throw new KeyNotFoundException($"Card {cardInstanceId} not found");
-        }
-        
+        var index = Random.Shared.Next(target.Cards.Count);
         var card = target.Cards[index];
         target.Cards.RemoveAt(index);
         owner.Cards.Add(card);
     }
 
-    public bool CheckEffect(Player owner, Player target, uint cardInstanceId, CardManager manager)
+    // 조건 없이 무조건 실행 가능합니다.
+    public bool CheckEffect(Player owner, Player target, CardManager manager)
     {
-        BaseCard card;
-        try
-        {
-            card = manager.GetCardById(cardInstanceId);
-        }
-        catch (Exception e)
-        {
-            return false;
-        }
-
-        if (_GetCardCurrentIndex(target, cardInstanceId, manager) == -1)
-        {
-            return false;
-        }
-
         return true;
-    }
-
-    private int _GetCardCurrentIndex(Player target, uint cardInstanceId, CardManager manager)
-    {
-        _GetCardCurrentIndex(target, cardInstanceId, manager, out var index);
-        return index;
-    }
-
-    private bool _GetCardCurrentIndex(Player target, uint cardInstanceId, CardManager manager, out int index)
-    {
-        var card = manager.GetCardById(cardInstanceId);
-        index = target.Cards.FindIndex((BaseCard v) => v == card);
-
-        return index != -1;
     }
 }

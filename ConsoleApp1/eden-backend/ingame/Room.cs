@@ -154,6 +154,7 @@ public sealed partial class Room : Actor<RoomEvent>
     {
         Closed = true;
         _isPlaying = false;
+        _tickManager.Clear();
         var players = _members.Select(m => m.Player).ToArray();
         _members.Clear();
         _outGame.Post(new OutGameEvent.RoomClosed(this, players));

@@ -1,3 +1,4 @@
+using EdenBackend.InGame.Utils;
 using EdenBackend.Core.Dto;
 using EdenBackend.Core.Dto.Notification;
 using EdenBackend.Core.Dto.Request;
@@ -15,6 +16,7 @@ namespace EdenBackend.InGame;
 public sealed partial class Room
 {
     private int curTick = 0;
+    private readonly InGameTickManager _tickManager = new(); // 지연 실행 (페이즈 타이머 등). 방 액터 전용
     // ---- 게임 상태 (방 액터 전용) ----
     private readonly HashSet<uint> _alive = new();
 
@@ -59,6 +61,7 @@ public sealed partial class Room
     {
         Broadcast(new GameEndedNotification { roomId = Id });
 
+        _tickManager.Clear(); // 진행 중이던 페이즈 타이머 등 취소
         _isPlaying = false;
         _alive.Clear();
         foreach (var member in _members)
@@ -73,6 +76,7 @@ public sealed partial class Room
     {
         // TODO: 낮 밤 처리 시스템 구현하기
         curTick++;
+        _tickManager.Tick();
     }
 
     // ------------------------------------------------------------------

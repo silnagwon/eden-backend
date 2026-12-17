@@ -4,14 +4,18 @@ namespace EdenBackend.Card;
 
 public class CardManager
 {
+    private static readonly CardId[] _CARD_IDS = Enum.GetValues<CardId>();
+    
     private uint _cardId = 0;
     private readonly Dictionary<CardId, Func<BaseCard>> _cardGenerators;
     private readonly Dictionary<uint, BaseCard> _byIds;
+    private readonly Random _random;
 
     public CardManager()
     {
         _cardGenerators = new Dictionary<CardId, Func<BaseCard>>();
         _byIds = new Dictionary<uint, BaseCard>();
+        _random = new Random(Environment.TickCount);
         
         _Init();
     }
@@ -37,6 +41,14 @@ public class CardManager
         }); // 반환값은 사용하지 않습니다
 
         return this;
+    }
+
+    public BaseCard CreateCardByRandom()
+    {   
+        var length = _CARD_IDS.Length;
+        var index = _random.Next(0, length - 1);
+        
+        return CreateCard(_CARD_IDS[index]);
     }
 
     // 오버로드로 나중에 동적 확인할 수 있도록 준비해두었습니다

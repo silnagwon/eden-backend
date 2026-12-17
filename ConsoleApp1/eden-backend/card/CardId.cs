@@ -19,13 +19,6 @@ public static class CardIdExtensions
 {
     public static CardType GetCardType(this CardId cardId)
     {
-        return Enum.Parse<CardType>(cardId._GetCardTypeNumber()
-            .ToString()
-        );
-    }
-
-    private static short _GetCardTypeNumber(this CardId cardId)
-    {
-        return (short) ((((short) cardId) / 100) - 1);
+        return (CardType) (((short) cardId) / 100 - 1);
     }
 }

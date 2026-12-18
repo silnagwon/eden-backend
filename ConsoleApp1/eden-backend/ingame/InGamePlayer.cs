@@ -83,7 +83,7 @@ public sealed class InGamePlayer
     /// 행동을 할 수 있는지 확인하는 함수
     /// </summary>
     public bool CanDo()
-        => Hp >= 0;
+        => Hp > 0;
 
     // ======================================== Quest ========================================
 

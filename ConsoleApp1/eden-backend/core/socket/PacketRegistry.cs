@@ -73,7 +73,10 @@ public sealed class PacketRegistry
             .Register<GameStartedNotification>(In, (ushort)ResponseIds.GameStarted)
             .Register<PlayerEliminatedNotification>(In, (ushort)ResponseIds.PlayerEliminated)
             .Register<GameEndedNotification>(In, (ushort)ResponseIds.GameEnded)
-            .Register<ChatNotification>(In, (ushort)ResponseIds.Chat);
+            .Register<ChatNotification>(In, (ushort)ResponseIds.Chat)
+            .Register<QuestAssignedNotification>(In, (ushort)ResponseIds.QuestAssigned)
+            .Register<QuestCompletedNotification>(In, (ushort)ResponseIds.QuestCompleted)
+            .Register<RoundResultNotification>(In, (ushort)ResponseIds.RoundResult);
     }
 
     private PacketRegistry Register<T>(PacketTarget target, ushort id) where T : class, IPacket

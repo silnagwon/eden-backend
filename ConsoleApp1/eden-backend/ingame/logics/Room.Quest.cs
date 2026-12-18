@@ -31,7 +31,8 @@ public sealed partial class Room
         }
     }
 
-    private void StartRound()
+    /// <summary>라운드 시작 시 (직업 배정 후) Room.Game 의 StartRound 가 호출한다.</summary>
+    private void AssignRoundQuests()
     {
         _roundCompleted.Clear();
         _roundHadFaint = false;
@@ -54,7 +55,8 @@ public sealed partial class Room
         }
     }
 
-    private void EndRound()
+    /// <summary>라운드 결산 시 Room.Game 의 SettleRound 가 호출한다. (메인퀘 점수 적용 후)</summary>
+    private void SettleRoundQuests()
     {
         // 라운드가 끝나야 판정되는 퀘스트 (밤 미제출, 기절 안 함). 여기서 달성하면 _roundCompleted 에 바로 들어온다.
         foreach (var gp in _gamePlayers.Values.ToArray())

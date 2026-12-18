@@ -1,3 +1,4 @@
+using EdenBackend.Card;
 using EdenBackend.Core.Dto;
 using EdenBackend.Core.Dto.Notification;
 using EdenBackend.Core.Dto.Request;
@@ -16,6 +17,9 @@ public sealed partial class Room
 {
     // ---- 게임 상태 (방 액터 전용) ----
     private readonly HashSet<uint> _alive = new();
+
+    // 카드 생성기·인스턴스 ID 는 방마다 따로 둔다. 방이 생성될 때 새로 만들어진다.
+    private readonly CardManager _cardManager = new();
 
     private void StartGame()
     {

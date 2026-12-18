@@ -60,4 +60,7 @@ public enum ResponseIds : ushort
     PlayerEliminated = 3102,
     GameEnded = 3103,
     Chat = 3104,
+    QuestAssigned = 3105,
+    QuestCompleted = 3106,
+    RoundResult = 3107,
 }

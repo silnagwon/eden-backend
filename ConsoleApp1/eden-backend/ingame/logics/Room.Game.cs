@@ -38,6 +38,7 @@ public sealed partial class Room
 
     // ---- 게임 상태 (방 액터 전용) ----
     private readonly HashSet<uint> _alive = new(); // 게임에 남아 있는 참가자 (퇴장 = 탈락)
+    private readonly Dictionary<uint, InGamePlayer> _gamePlayers = new(); // 게임 시작 시 생성, 종료 / 퇴장 시 버림
     private int curDay = 0; // 0:0일차 밤, 1:1일차 낮, 2:1일차 밤, 3: 2일차 낮 . . .
     private int _round;        // 현재 라운드 (1부터)
     private int _cycle;        // 라운드 안의 밤-아침 사이클 (1 ~ CyclesPerRound)
@@ -50,8 +51,6 @@ public sealed partial class Room
     private int _turnIndex;
     private readonly HashSet<uint> _nightSubmitted = new(); // 이번 밤에 제출(카드 / 미제출 선언)한 플레이어
 
-    private readonly Dictionary<uint, int> _scores = new(); // TODO: QuestSystem 병합 시 InGamePlayer.Score 로 이동
-
     private void StartGame()
     {
         curTick = 0;
@@ -61,12 +60,12 @@ public sealed partial class Room
         _isPlaying = true;
         _alive.Clear();
         _seatOrder.Clear();
-        _scores.Clear();
+        _gamePlayers.Clear();
         foreach (var member in _members)
         {
             _alive.Add(member.Player.Id);
             _seatOrder.Add(member.Player.Id);
-            _scores[member.Player.Id] = 0;
+            _gamePlayers[member.Player.Id] = new InGamePlayer(member.Player);
         }
 
         Broadcast(new GameStartedNotification
@@ -88,7 +87,8 @@ public sealed partial class Room
         _round++;
         _cycle = 0;
 
-        // TODO: 라운드 시작 처리 - 직업 배정 (MafiaCount / PoliceCount / DoctorCount), 체력/기절 회복, 손패 분배, 서브퀘 배정
+        // TODO: 라운드 시작 처리 - 직업 배정 (MafiaCount / PoliceCount / DoctorCount), 체력/기절 회복, 손패 분배
+        AssignRoundQuests(); // logics/Room.Quest.cs (직업 배정 뒤에 와야 진영에 맞는 퀘스트가 배정됨)
 
         StartNight();
     }
@@ -175,10 +175,9 @@ public sealed partial class Room
         _phase = Phase.None;
 
         // TODO: 메인퀘 판정 - 라운드 승리 팀 전원 +2 (시민: 마피아 검거 / 마피아: 시민 제압)
-        // TODO: 서브퀘 결산 - 달성 점수 적용, 달성 내역 공개
-        // TODO: 알림 - 라운드 결과 (점수)
+        SettleRoundQuests(); // logics/Room.Quest.cs - 서브퀘 점수 적용, 달성 내역과 누적 점수 공개
 
-        if (_scores.Values.Any(score => score >= TargetScore))
+        if (_gamePlayers.Values.Any(gp => gp.Score >= TargetScore))
         {
             EndGame();
             return;
@@ -187,7 +186,9 @@ public sealed partial class Room
         StartRound();
     }
 
-    private bool CanTakeTurn(uint playerId) => _alive.Contains(playerId); // TODO: 기절한 플레이어도 건너뛰기
+    /// <summary>턴을 받을 수 있는지. 게임에서 나갔거나 기절(체력 0)했으면 건너뛴다.</summary>
+    private bool CanTakeTurn(uint playerId) =>
+        _gamePlayers.TryGetValue(playerId, out var gp) && gp.CanDo();
 
     /// <summary>아침에 지금 턴인 플레이어. 아침이 아니면 null.</summary>
     private uint? CurrentTurnPlayerId =>
@@ -196,8 +197,8 @@ public sealed partial class Room
     /// <summary>밤에 제출해야 하는 사람이 전부 제출했으면 밤을 일찍 끝낸다.</summary>
     private void EndNightIfAllSubmitted()
     {
-        // TODO: 기절한 플레이어는 제출 대상에서 제외
-        if (_phase == Phase.Night && _alive.All(_nightSubmitted.Contains))
+        // 기절한 플레이어는 제출 대상이 아니다.
+        if (_phase == Phase.Night && _gamePlayers.Values.Where(gp => gp.CanDo()).All(gp => _nightSubmitted.Contains(gp.Id)))
             EndNight();
     }
 
@@ -221,6 +222,10 @@ public sealed partial class Room
     {
         if (!_isPlaying || !_alive.Remove(player.Id))
             return;
+
+        // 퇴장한 플레이어의 퀘스트는 해제한다. (이 플레이어를 대상으로 한 다른 퀘스트는 달성 불가 → 실패)
+        if (_gamePlayers.Remove(player.Id, out var gp))
+            gp.ClearQuests();
 
         // TODO: 탈락자의 손패/직업 처리
         Broadcast(new PlayerEliminatedNotification { playerId = player.Id, reason = reason });
@@ -251,6 +256,7 @@ public sealed partial class Room
         _phase = Phase.None;
         _isPlaying = false;
         _alive.Clear();
+        _gamePlayers.Clear();
         foreach (var member in _members)
             member.IsReady = false;
 
@@ -309,12 +315,14 @@ public sealed partial class Room
         // TODO: cardDatas 각각 카드 소유 확인, 카드 종류별 대상 검증
         //       (공격/회복(자신 포함)/약탈: 대상 필요, 방어/보급: 불필요)
         // TODO: 공격이면 대상에게 방어 반응 요청 (대상별 대기 중인 공격은 하나)
+        // TODO: 퀘스트 이벤트 - 카드마다 RaiseCard, 공격 카드면 RaiseAttack(막혀도), 회복 카드면 RaiseHeal
         // TODO: 카드를 전부 썼으면 NextTurn()
     }
 
     private void OnGuardAttackMorning(Player player, GuardAttackMorningRequest req)
     {
         // TODO: player 에게 대기 중인 공격이 있는지 확인, 방어 카드 소유 확인, 피해 계산
+        // TODO: 퀘스트 이벤트 - 피해 시 RaiseDamage, 기절 시 RaiseFaints([기절자])
     }
 
     private void OnEndTurn(Player player)
@@ -337,6 +345,9 @@ public sealed partial class Room
             return; // 밤이 아니거나 이미 제출함
 
         // TODO: cardDatas 카드 소유 확인, 제출 카드 기록 (결과는 EndNight 에서 동시 처리)
+        if (_gamePlayers.TryGetValue(player.Id, out var gp))
+            gp.RaiseNightSubmit(req.cardDatas.Length);
+
         EndNightIfAllSubmitted();
     }
 
@@ -344,6 +355,9 @@ public sealed partial class Room
     {
         if (_phase != Phase.Night || !_nightSubmitted.Add(player.Id))
             return; // 밤이 아니거나 이미 제출함
+
+        if (_gamePlayers.TryGetValue(player.Id, out var gp))
+            gp.RaiseNightSubmit(0);
 
         EndNightIfAllSubmitted();
     }

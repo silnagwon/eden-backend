@@ -1,0 +1,125 @@
+using EdenBackend.Core.Dto.Notification;
+using EdenBackend.InGame.Quests;
+
+namespace EdenBackend.InGame;
+
+/// <summary>
+/// 라운드와 퀘스트. 모두 방 액터에서 실행된다.
+///
+///   라운드 시작 : 직업 배정 후, 플레이어마다 서브 퀘스트 1개 랜덤 배정 (본인에게만 공개)
+///   진행 중     : 퀘스트가 InGamePlayer 이벤트를 구독해 스스로 판정한다.
+///                 달성하면 QuestCompleted → 달성 기록, 본인에게 즉시 알림
+///   라운드 종료 : OnRoundEnd 발생(끝나야 판정되는 퀘스트) → 점수 적용 → 달성 내역 전체 공개 → 퀘스트 해제
+/// </summary>
+public sealed partial class Room
+{
+    // ---- 라운드 상태 (방 액터 전용) ----
+    private readonly List<RoomEvent.QuestCompleted> _roundCompleted = new();
+    private bool _roundHadFaint;
+    private QuestContext? _questContext;
+
+    /// <summary>퀘스트에 넘기는 방 정보. 방 액터 전용이라 Complete 를 바로 처리한다.</summary>
+    private sealed class QuestContext(Room room) : IQuestContext
+    {
+        public IReadOnlyCollection<InGamePlayer> Players => room._gamePlayers.Values;
+        public Random Random => System.Random.Shared;
+
+        public void Complete(IQuest quest)
+        {
+            if (quest.Owner is { } owner)
+                room.OnQuestCompleted(new RoomEvent.QuestCompleted(quest.Type, quest.BonusScore, owner));
+        }
+    }
+
+    /// <summary>라운드 시작 시 (직업 배정 후) Room.Game 의 StartRound 가 호출한다.</summary>
+    private void AssignRoundQuests()
+    {
+        _roundCompleted.Clear();
+        _roundHadFaint = false;
+        _questContext ??= new QuestContext(this);
+
+        // TODO: 직업 배정은 이보다 먼저 (진영에 맞는 퀘스트만 배정되도록)
+        // 전원 InGamePlayer 가 준비된 뒤 배정한다. (TargetFaint 가 다른 플레이어 중에서 대상을 고름)
+        foreach (var gp in _gamePlayers.Values)
+        {
+            gp.ClearQuests();
+            if (QuestPool.DrawSubQuest(gp, _questContext.Random) is not { } quest)
+                continue;
+
+            gp.QuestInsert(quest, _questContext);
+            gp.Send(new QuestAssignedNotification
+            {
+                questType = quest.Type,
+                targetPlayerId = quest.TargetPlayerId,
+            });
+        }
+    }
+
+    /// <summary>라운드 결산 시 Room.Game 의 SettleRound 가 호출한다. (메인퀘 점수 적용 후)</summary>
+    private void SettleRoundQuests()
+    {
+        // 라운드가 끝나야 판정되는 퀘스트 (밤 미제출, 기절 안 함). 여기서 달성하면 _roundCompleted 에 바로 들어온다.
+        foreach (var gp in _gamePlayers.Values.ToArray())
+            gp.RaiseRoundEnd();
+
+        // TODO: 메인퀘 - 라운드 승리 팀(시민: 마피아 검거 / 마피아: 시민 제압) 전원 +2
+
+        // 점수 적용. 달성 후 퇴장한 플레이어 것은 제외한다.
+        var results = new List<QuestResult>(_roundCompleted.Count);
+        foreach (var done in _roundCompleted)
+        {
+            if (!_gamePlayers.ContainsKey(done.Player.Id))
+                continue;
+
+            done.Player.Score += done.BonusScore;
+            results.Add(new QuestResult
+            {
+                playerId = done.Player.Id,
+                questType = done.Type,
+                bonusScore = (uint)done.BonusScore,
+            });
+        }
+
+        Broadcast(new RoundResultNotification
+        {
+            quests = results.ToArray(),
+            scores = _gamePlayers.Values.Select(gp => new PlayerScore
+            {
+                playerId = gp.Id,
+                score = (uint)gp.Score,
+            }).ToArray(),
+        });
+
+        foreach (var gp in _gamePlayers.Values)
+            gp.ClearQuests();
+        _roundCompleted.Clear();
+    }
+
+    private void OnQuestCompleted(RoomEvent.QuestCompleted e)
+    {
+        if (!_isPlaying || !_gamePlayers.ContainsKey(e.Player.Id))
+            return;
+
+        _roundCompleted.Add(e);
+        e.Player.Send(new QuestCompletedNotification
+        {
+            questType = e.Type,
+            bonusScore = (uint)e.BonusScore,
+        });
+    }
+
+    /// <summary>
+    /// 기절 처리 후 호출한다. 동시에 처리된 기절(밤 결과 등)은 한 번에 넘긴다.
+    /// 이번 라운드 첫 기절 묶음이면 전원 IsFirstInRound = true. (가장 먼저 기절 퀘스트 공동 달성)
+    /// </summary>
+    private void RaiseFaints(IReadOnlyList<InGamePlayer> fainted)
+    {
+        if (fainted.Count == 0)
+            return;
+
+        bool isFirst = !_roundHadFaint;
+        _roundHadFaint = true;
+        foreach (var gp in fainted)
+            gp.RaiseFaint(isFirst);
+    }
+}

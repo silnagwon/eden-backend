@@ -118,9 +118,12 @@ public sealed partial class Room : Actor<RoomEvent>
             case RoomEvent.PlayerPacket e:
                 OnPlayerPacket(e.Player, e.Packet);
                 break;
-            
-            case RoomEvent.Tick e:
+            case RoomEvent.Tick:
                 OnTick();
+                break;
+
+            case RoomEvent.QuestCompleted e:
+                OnQuestCompleted(e); // logics/Room.Quest.cs
                 break;
         }
     }

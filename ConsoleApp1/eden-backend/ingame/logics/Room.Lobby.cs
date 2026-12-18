@@ -216,6 +216,9 @@ public sealed partial class Room
             return;
 
         // TODO: 게임 중 채팅 제한 규칙 (밤 페이즈, 탈락자, 마피아 전용 채팅 등)
+        if (_isPlaying && _gamePlayers.TryGetValue(member.Player.Id, out var gp))
+            gp.RaiseChatting(message);
+
         Broadcast(new ChatNotification
         {
             playerId = member.Player.Id,

@@ -2,8 +2,8 @@
 
 public interface IStat
 {
-    public ushort Attack { get; set; }
-    public ushort Heal { get; set; }
+    public ushort Attack { get; protected set; }
+    public ushort Heal { get; protected set; }
 }
 
 public interface IStatApplier

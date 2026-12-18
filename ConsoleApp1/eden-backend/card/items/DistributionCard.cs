@@ -6,9 +6,8 @@ public sealed class DistributionCard() : BaseCard(CardId.DistributionCard), IDis
 {
     public void ApplyEffect(Player player, CardManager manager)
     {
-        // TODO: Card 랜덤 발급은 나중에 구현합니다.
-        player.Cards.Add(manager.CreateCard(CardId.AttackCard));
-        player.Cards.Add(manager.CreateCard(CardId.AttackCard));
+        player.Cards.Add(manager.CreateCardByRandom());
+        player.Cards.Add(manager.CreateCardByRandom());
     }
 
     // 조건 없이 무조건 실행 가능합니다.

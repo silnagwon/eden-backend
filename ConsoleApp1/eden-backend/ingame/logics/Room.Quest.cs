@@ -60,9 +60,11 @@ public sealed partial class Room
         foreach (var gp in _gamePlayers.Values.ToArray())
             gp.RaiseRoundEnd();
 
-        // TODO: 메인퀘 - 라운드 승리 팀(시민: 마피아 검거 / 마피아: 시민 제압) 전원 +2
+        // 메인퀘 승패는 라운드 종료 시점의 체력으로 정한다. (점수 적용 순서와 무관)
+        var winnerTeam = RoundJudge.Judge(_gamePlayers.Values);
 
-        // 점수 적용. 달성 후 퇴장한 플레이어 것은 제외한다.
+        // 정산 순서: (TODO 기절 점수) → 서브퀘 → 팀 보너스
+        // 서브퀘 점수 적용. 달성 후 퇴장한 플레이어 것은 제외한다.
         var results = new List<QuestResult>(_roundCompleted.Count);
         foreach (var done in _roundCompleted)
         {
@@ -78,8 +80,16 @@ public sealed partial class Room
             });
         }
 
+        // 팀 보너스: 승리 팀 전원 (기절한 팀원 포함)
+        foreach (var gp in _gamePlayers.Values)
+        {
+            if (RoundJudge.TeamOf(gp) == winnerTeam)
+                gp.Score += RoundJudge.TeamWinBonus;
+        }
+
         Broadcast(new RoundResultNotification
         {
+            winnerTeam = winnerTeam,
             quests = results.ToArray(),
             scores = _gamePlayers.Values.Select(gp => new PlayerScore
             {

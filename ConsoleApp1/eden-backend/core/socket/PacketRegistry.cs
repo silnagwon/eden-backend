@@ -70,6 +70,9 @@ public sealed class PacketRegistry
             .Register<KickedNotification>(Out, (ushort)ResponseIds.Kicked)
             .Register<RoomRemovedNotification>(Out, (ushort)ResponseIds.RoomRemoved)
 
+            .Register<HandUpdatedNotification>(In, (ushort)ResponseIds.HandUpdated)
+            .Register<DiscardRequiredNotification>(In, (ushort)ResponseIds.DiscardRequired)
+
             .Register<GameStartedNotification>(In, (ushort)ResponseIds.GameStarted)
             .Register<PlayerEliminatedNotification>(In, (ushort)ResponseIds.PlayerEliminated)
             .Register<GameEndedNotification>(In, (ushort)ResponseIds.GameEnded)

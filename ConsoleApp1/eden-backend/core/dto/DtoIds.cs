@@ -55,6 +55,10 @@ public enum ResponseIds : ushort
     Kicked = 3002,
     RoomRemoved = 3003,
 
+    // Ingame - 손패 알림 (logics/Room.Hand.cs)
+    HandUpdated = 3109,
+    DiscardRequired = 3110,
+
     // Ingame - 알림
     GameStarted = 3101,
     PlayerEliminated = 3102,

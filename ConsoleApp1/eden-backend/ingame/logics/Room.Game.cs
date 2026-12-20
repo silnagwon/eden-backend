@@ -91,6 +91,7 @@ public sealed partial class Room
         // 체력 회복: 라운드마다 최대 체력(5 - 기절 횟수)으로 되돌린다. 안 하면 지난 라운드 기절자가 계속 턴을 건너뛴다.
         foreach (var gp in _gamePlayers.Values)
             gp.Hp = gp.MaxHp;
+        DealRoundHands(); // logics/Room.Hand.cs (손패를 비우고 시작 장수 지급)
 
         // TODO: 라운드 시작 처리 - 직업 배정 (MafiaCount / PoliceCount / DoctorCount), 손패 분배
         AssignRoundQuests(); // logics/Room.Quest.cs (직업 배정 뒤에 와야 진영에 맞는 퀘스트가 배정됨)
@@ -104,6 +105,7 @@ public sealed partial class Room
         _day++;
         _phase = Phase.Night;
         _nightSubmitted.Clear();
+        DrawCycleCards(); // logics/Room.Hand.cs (사이클 시작 드로우, 첫 사이클 포함)
 
         // TODO: 알림 - 밤 시작 (라운드, 사이클, 남은 시간)
         SetPhaseTimer(NightSeconds, EndNight);
@@ -150,6 +152,7 @@ public sealed partial class Room
             return;
 
         CancelPhaseTimer();
+        FinishTurnHand(); // logics/Room.Hand.cs (넘기기 전 손패 초과분 정리)
 
         while (++_turnIndex < _turnOrder.Count)
         {
@@ -351,13 +354,12 @@ public sealed partial class Room
         if (CurrentTurnPlayerId != player.Id)
             return; // 자기 턴이 아님
 
-        // TODO: 손패 초과 시 버리기 요구
-        NextTurn();
-    }
+        if (_awaitingDiscard)
+            return; // 이미 버리기를 기다리는 중
+        if (_gamePlayers.TryGetValue(player.Id, out var gp) && RequireDiscardIfOverflow(gp))
+            return; // 손패 초과 - 버리면 턴이 넘어간다 (logics/Room.Hand.cs)
 
-    private void OnDiscardCard(Player player, DiscardCardRequest req)
-    {
-        // TODO: 자기 턴 확인, 카드 소유 및 버릴 수 검증
+        NextTurn();
     }
 
     private void OnUseCardNight(Player player, UseCardNightRequest req)

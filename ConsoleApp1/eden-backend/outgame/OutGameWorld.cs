@@ -1,6 +1,7 @@
 using EdenBackend.Core.Dto.Response;
 using EdenBackend.Core.Utils;
 using EdenBackend.InGame;
+using EdenBackend.InGame.Utils;
 using EdenBackend.Players;
 
 namespace EdenBackend.OutGame;
@@ -12,11 +13,14 @@ namespace EdenBackend.OutGame;
 ///
 /// 패킷별 처리는 logics/OutGameWorld.Lobby.cs
 /// </summary>
-public sealed partial class OutGameWorld : IDisposable
+public sealed partial class OutGameWorld(RoomTimer roomTimer) : IDisposable
 {
     private readonly BlockingEventQueue<OutGameEvent> _queue = new();
     private readonly CancellationTokenSource _cts = new();
     private Thread? _thread;
+    
+    // 방 별 틱 로직을 위한 roomTimer
+    private readonly RoomTimer _roomTimer = roomTimer;
 
     // ---- OutGame 스레드 전용 ----
     private readonly Dictionary<uint, Player> _players = new();

@@ -35,6 +35,11 @@ public abstract record RoomEvent
     public sealed record PlayerPacket(Player Player, IPacket Packet) : RoomEvent;
 
     /// <summary>
+    /// 게임 루프 때마다 호출되는 이벤트.
+    /// </summary>
+    public sealed record Tick() : RoomEvent;
+
+    /// <summary>
     /// 퀘스트 → 방: 퀘스트 달성. 모든 퀘스트가 이 형식을 공유한다.
     /// 라운드 종료 판정 중에도 빠지지 않도록 큐를 거치지 않고 방 액터 안에서 바로 처리된다. (IQuestContext.Complete)
     /// </summary>

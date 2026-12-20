@@ -51,7 +51,16 @@ public sealed partial class Room : Actor<RoomEvent>
     private readonly List<Member> _members = new(MaxPlayersLimit); // 입장 순서
     private Player _owner;
     private bool _isPlaying;
-    private bool _closed; // 제거되었거나 비어서 닫힘. 이후 참가는 RoomNotFound
+
+    public bool Closed
+    {
+        get => _closed;
+        private set
+        {
+            _closed = value;
+        }
+    }
+    private volatile bool _closed; // RoomTimer 스레드에서도 읽는다. 제거되었거나 비어서 닫힘. 이후 참가는 RoomNotFound
 
     /// <summary>
     /// OutGame 스레드에서 생성된다. 생성자에서 쓴 값은 첫 Post 이후 액터에서 보인다. (큐가 happens-before 보장)
@@ -109,6 +118,9 @@ public sealed partial class Room : Actor<RoomEvent>
             case RoomEvent.PlayerPacket e:
                 OnPlayerPacket(e.Player, e.Packet);
                 break;
+            case RoomEvent.Tick:
+                OnTick();
+                break;
 
             case RoomEvent.QuestCompleted e:
                 OnQuestCompleted(e); // logics/Room.Quest.cs
@@ -143,8 +155,9 @@ public sealed partial class Room : Actor<RoomEvent>
     /// <summary>방을 닫는다. 남은 멤버는 OutGame 이 방 소속을 해제한다.</summary>
     private void Close()
     {
-        _closed = true;
+        Closed = true;
         _isPlaying = false;
+        _tickManager.Clear();
         var players = _members.Select(m => m.Player).ToArray();
         _members.Clear();
         _outGame.Post(new OutGameEvent.RoomClosed(this, players));

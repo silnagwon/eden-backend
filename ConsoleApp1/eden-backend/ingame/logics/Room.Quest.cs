@@ -69,7 +69,7 @@ public sealed partial class Room
         // 메인퀘 승패는 라운드 종료 시점의 체력으로 정한다. (점수 적용 순서와 무관)
         var winnerTeam = RoundJudge.Judge(_gamePlayers.Values);
 
-        // 정산 순서: (TODO 기절 점수) → 서브퀘 → 팀 보너스
+        // 정산 순서: 서브퀘 → 팀 보너스 (기절 점수는 2026-12-21 제외)
         // 서브퀘 점수 적용. 달성 후 퇴장한 플레이어 것은 제외한다.
         var results = new List<QuestResult>(_roundCompleted.Count);
         foreach (var done in _roundCompleted)

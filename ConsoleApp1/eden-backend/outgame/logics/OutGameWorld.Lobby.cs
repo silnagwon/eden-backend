@@ -138,12 +138,16 @@ public sealed partial class OutGameWorld
 
         var room = new Room(++_nextRoomId, name, req.maxPlayers, req.specialRole, password,
             owner: player, ProfileOf(player), this);
+
         // 첫 Post 전이라 아직 액터가 돌지 않으므로 여기서 요약을 만들어도 안전하다.
         _rooms.Add(room.Id, new RoomEntry(room, room.ToSummary()));
         player.Room = room;
 
         // 생성 응답과 첫 방 상태는 방 액터가 순서대로 보낸다.
         room.Post(new RoomEvent.Created());
+
+        // 틱은 Created 뒤에 받도록 마지막에 등록한다. (먼저 등록하면 틱이 액터를 돌려 위의 ToSummary 와 겹칠 수 있다)
+        _roomTimer.Register(room);
     }
 
     private static Result ValidateCreateRoom(Player player, CreateRoomRequest req, out string name, out string? password)
@@ -217,5 +221,7 @@ public sealed partial class OutGameWorld
 
         if (_rooms.TryGetValue(room.Id, out var entry) && entry.Room == room)
             _rooms.Remove(room.Id);
+
+        _roomTimer.Unregister(room);
     }
 }

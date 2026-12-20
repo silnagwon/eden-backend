@@ -31,7 +31,8 @@ public sealed partial class Room
         }
     }
 
-    private void StartRound()
+    /// <summary>라운드 시작 시 (직업 배정 후) Room.Game 의 StartRound 가 호출한다.</summary>
+    private void AssignRoundQuests()
     {
         _roundCompleted.Clear();
         _roundHadFaint = false;
@@ -54,15 +55,25 @@ public sealed partial class Room
         }
     }
 
-    private void EndRound()
+    /// <summary>
+    /// 라운드 정산. Room.Game 의 SettleRound 가 3사이클이 끝난 뒤 호출한다.
+    /// 메인퀘 승패 판정 → 서브퀘 점수 → 팀 보너스 순으로 적용하고 결과를 공개한 뒤,
+    /// 우승자 Id 를 반환한다. (없으면 빈 배열 → 다음 라운드)
+    /// </summary>
+    private uint[] SettleRoundScores()
     {
+        // 우승 동점 판정용. 이번 정산으로 점수가 바뀌기 전에 저장한다.
+        var scoreBeforeSettle = _gamePlayers.Values.ToDictionary(gp => gp.Id, gp => gp.Score);
+
         // 라운드가 끝나야 판정되는 퀘스트 (밤 미제출, 기절 안 함). 여기서 달성하면 _roundCompleted 에 바로 들어온다.
         foreach (var gp in _gamePlayers.Values.ToArray())
             gp.RaiseRoundEnd();
 
-        // TODO: 메인퀘 - 라운드 승리 팀(시민: 마피아 검거 / 마피아: 시민 제압) 전원 +2
+        // 메인퀘 승패는 라운드 종료 시점의 체력으로 정한다. (점수 적용 순서와 무관)
+        var winnerTeam = RoundJudge.Judge(_gamePlayers.Values);
 
-        // 점수 적용. 달성 후 퇴장한 플레이어 것은 제외한다.
+        // 정산 순서: 서브퀘 → 팀 보너스 (기절 점수는 2026-12-21 제외)
+        // 서브퀘 점수 적용. 달성 후 퇴장한 플레이어 것은 제외한다.
         var results = new List<QuestResult>(_roundCompleted.Count);
         foreach (var done in _roundCompleted)
         {
@@ -78,8 +89,16 @@ public sealed partial class Room
             });
         }
 
+        // 팀 보너스: 승리 팀 전원 (기절한 팀원 포함)
+        foreach (var gp in _gamePlayers.Values)
+        {
+            if (RoundJudge.TeamOf(gp) == winnerTeam)
+                gp.Score += RoundJudge.TeamWinBonus;
+        }
+
         Broadcast(new RoundResultNotification
         {
+            winnerTeam = winnerTeam,
             quests = results.ToArray(),
             scores = _gamePlayers.Values.Select(gp => new PlayerScore
             {
@@ -91,6 +110,9 @@ public sealed partial class Room
         foreach (var gp in _gamePlayers.Values)
             gp.ClearQuests();
         _roundCompleted.Clear();
+
+        return GameWinnerJudge.FindWinners(_gamePlayers.Values
+            .Select(gp => (gp.Id, gp.Score, scoreBeforeSettle[gp.Id])));
     }
 
     private void OnQuestCompleted(RoomEvent.QuestCompleted e)

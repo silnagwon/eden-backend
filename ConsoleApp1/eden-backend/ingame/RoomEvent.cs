@@ -33,4 +33,10 @@ public abstract record RoomEvent
     ///   방 관련 OutGame 패킷 (준비, 시작, 강퇴, 제거) : OutGame 이 넘겨준다.
     /// </summary>
     public sealed record PlayerPacket(Player Player, IPacket Packet) : RoomEvent;
+
+    /// <summary>
+    /// 퀘스트 → 방: 퀘스트 달성. 모든 퀘스트가 이 형식을 공유한다.
+    /// 라운드 종료 판정 중에도 빠지지 않도록 큐를 거치지 않고 방 액터 안에서 바로 처리된다. (IQuestContext.Complete)
+    /// </summary>
+    public sealed record QuestCompleted(QuestType Type, int BonusScore, InGamePlayer Player) : RoomEvent;
 }

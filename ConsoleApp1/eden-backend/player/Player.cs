@@ -5,35 +5,55 @@ using EdenBackend.OutGame;
 namespace EdenBackend.Players;
 
 /// <summary>
-/// 접속한 플레이어. 세션에 하나씩 붙는다. (Session.UserData)
-///
+/// <para>
+/// 접속한 플레이어. 세션에 하나씩 붙는다. (<see cref="Session.UserData" />)
+/// 접속 단위 정보만 가진다. 게임 상태(직업, 체력, 카드 등)는 <see cref="InGamePlayer" /> 에 있다.
+/// </para>
+/// <code>
 /// 플레이어가 각 이벤트 큐에 넣는 주체다.
 ///   target = OutGame → OutGame 이벤트 큐
 ///   target = InGame  → 지금 속한 방의 이벤트 큐 (방이 없으면 버림)
-///
+/// 
 /// 스레드 소유권
 ///   Id, Session          : 불변
-///   Nickname, ColorId, FaceId : OutGame 스레드 전용 (방 액터는 MemberProfile 스냅샷을 씀)
-///   Room                 : OutGame 스레드만 쓰고, SocketManager 스레드는 라우팅용으로 읽기만 한다
+///   Nickname, ColorId, FaceId : OutGame 스레드 전용 (방 액터는 <see cref="MemberProfile" /> 스냅샷을 씀)
+///   Room                 : OutGame 스레드만 쓰고, <see cref="SocketManager" /> 스레드는 라우팅용으로 읽기만 한다
+/// </code>
 /// </summary>
 public sealed class Player
 {
-    private readonly OutGameWorld _outGame;
-    private Room? _room;
+    // ======================================== Data ========================================
+    // -- 외부 데이터
+    private readonly OutGameWorld _outGame;               // Out Game Packet 관리 객체
 
-    public uint Id { get; }
-    public Session Session { get; }
+    // -- 내부 실제 데이터
+    private Room? _room;                                  // default => null
 
-    public string? Nickname { get; internal set; }
-    public uint ColorId { get; internal set; } // 0 이면 미설정
-    public uint FaceId { get; internal set; }  // 0 이면 미설정
+    // 싱글 데이터
+    public uint Id { get; }                               // 플레이어의 Id (default => 0)
+    public Session Session { get; }                       // 플레이어의 클라이언트 연결 상태 객체
 
-    public Room? Room
+    // -- 정보 데이터
+    public string? Nickname { get; internal set; }        // 플레이어의 이름 (default => null)
+    public uint ColorId { get; internal set; }            // 플레이어의 색 (default => 0 = 미설정)
+    public uint FaceId { get; internal set; }             // 플레이어의 Face Id (default => 0 = 미설정)
+
+    // -- 데이터 API
+    /// <summary> 플레이어가 속한 방 (Thread-Safe) </summary>
+    public Room? Room                                     // 플레이어가 속한 방
     {
         get => Volatile.Read(ref _room);
         internal set => Volatile.Write(ref _room, value);
     }
 
+    // ======================================== Constructor ========================================
+
+    /// <summary>
+    /// <see cref="Player" /> 생성자
+    /// </summary>
+    /// <param name="id">플레이어의 id</param>
+    /// <param name="session">플레이어의 연결</param>
+    /// <param name="outGame">Out Game 패킷 처리자</param>
     internal Player(uint id, Session session, OutGameWorld outGame)
     {
         Id = id;
@@ -41,12 +61,34 @@ public sealed class Player
         _outGame = outGame;
     }
 
-    /// <summary>어느 스레드에서 호출해도 된다.</summary>
-    public bool Send(IPacket packet) => Session.Send(packet);
+    // ======================================== Helper ========================================
 
     /// <summary>
-    /// 수신 패킷을 target 에 맞는 이벤트 큐로 넘긴다. SocketManager 스레드에서 호출된다.
+    /// 패킷을 보내는 함수 (Thread-Safe)
     /// </summary>
+    /// <param name="packet">보낼 패킷</param>
+    public bool Send(IPacket packet)
+        => Session.Send(packet);
+
+    /// <summary>
+    /// String 캐스팅 오버라이드 (Thread-Safe)
+    /// </summary>
+    /// <returns>객체의 텍스트 변환 결과</returns>
+    public override string ToString()
+        => $"Player({Id}, {Nickname ?? "-"})";
+
+    // ======================================== Method ========================================
+
+    /// <summary>
+    /// <para>
+    /// 수신 패킷을 <see cref="target"/>에 맞는 이벤트 큐로 넘긴다. <see cref="SocketManager"/> 스레드에서 호출된다.
+    /// </para>
+    /// <para>
+    /// (readonly packet => Thread-Safe)
+    /// </para>
+    /// </summary>
+    /// <param name="target">패킷을 보낼 상대</param>
+    /// <param name="packet">보낼 패킷</param>
     internal void OnPacket(PacketTarget target, IPacket packet)
     {
         switch (target)
@@ -56,12 +98,9 @@ public sealed class Player
                 break;
 
             case PacketTarget.InGame:
-                // 방에 들어가기 전이거나 방을 나간 직후라면 버린다.
                 // 방 액터도 보낸 사람이 참가자인지 다시 확인하므로, 여기서 경합이 있어도 안전하다.
-                Room?.Post(new RoomEvent.PlayerPacket(this, packet));
+                Room?.Post(new RoomEvent.PlayerPacket(this, packet)); // 방이 있을 때만 패킷 전송
                 break;
         }
     }
-
-    public override string ToString() => $"Player({Id}, {Nickname ?? "-"})";
 }

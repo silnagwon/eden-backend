@@ -1,11 +1,9 @@
+using EdenBackend.Card;
 using EdenBackend.Core.Sockets;
 using EdenBackend.InGame.Quests;
 using EdenBackend.Players;
 
 namespace EdenBackend.InGame;
-
-// [임시] 카드 임시 구조체
-public struct Card { }
 
 /// <summary>
 /// <para>
@@ -30,7 +28,7 @@ public sealed class InGamePlayer
     public bool IsGuarded { get; internal set; } = false; // 방어막이 있는가 (최초에는 없음)
     public bool CanSteal { get; internal set; } = false;  // 약탈 대상인가 (default => false)
     public PlayerJob? Job { get; internal set; }          // 직업 (default => null)
-    public readonly List<Card> Cards;                     // 카드 리스트 (default => []) (시작 4장, 사이클마다 2장 드로우, 최대 6장)
+    public readonly List<BaseCard> Cards;                     // 카드 리스트 (default => []) (시작 4장, 사이클마다 2장 드로우, 최대 6장)
     public int Score { get; internal set; } = 0;          // 누적 점수 (메인퀘 / 서브퀘, 라운드 종료 시 적용)
     public IQuest[] Quests { get; private set; } = [];    // 이번 라운드에 진행 중인 퀘스트
 
@@ -63,7 +61,7 @@ public sealed class InGamePlayer
     /// <param name="player">접속 플레이어</param>
     /// <param name="job">플레이어 직업</param>
     /// <param name="cards">플레이어 패 카드</param>
-    internal InGamePlayer(Player player, PlayerJob? job = null, List<Card>? cards = null)
+    internal InGamePlayer(Player player, PlayerJob? job = null, List<BaseCard>? cards = null)
     {
         Player = player;
         Job = job;

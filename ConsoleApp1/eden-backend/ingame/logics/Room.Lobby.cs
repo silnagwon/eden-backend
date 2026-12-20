@@ -27,7 +27,7 @@ public sealed partial class Room
     private void OnJoin(Player player, MemberProfile profile, string? password)
     {
         Result result;
-        if (_closed) result = Result.RoomNotFound;
+        if (Closed) result = Result.RoomNotFound;
         else if (FindMember(player) != null) result = Result.AlreadyInRoom;
         else if (_isPlaying) result = Result.GameInProgress;
         else if (!CheckPassword(password)) result = Result.WrongPassword;

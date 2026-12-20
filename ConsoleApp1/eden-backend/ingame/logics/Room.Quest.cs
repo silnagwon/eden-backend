@@ -31,7 +31,8 @@ public sealed partial class Room
         }
     }
 
-    private void StartRound()
+    /// <summary>라운드 시작 시 (직업 배정 후) Room.Game 의 StartRound 가 호출한다.</summary>
+    private void AssignRoundQuests()
     {
         _roundCompleted.Clear();
         _roundHadFaint = false;
@@ -55,9 +56,11 @@ public sealed partial class Room
     }
 
     /// <summary>
-    /// 라운드 정산. 점수를 적용하고 결과를 공개한 뒤, 우승자 Id 를 반환한다. (없으면 빈 배열 → 다음 라운드)
+    /// 라운드 정산. Room.Game 의 SettleRound 가 3사이클이 끝난 뒤 호출한다.
+    /// 메인퀘 승패 판정 → 서브퀘 점수 → 팀 보너스 순으로 적용하고 결과를 공개한 뒤,
+    /// 우승자 Id 를 반환한다. (없으면 빈 배열 → 다음 라운드)
     /// </summary>
-    private uint[] EndRound()
+    private uint[] SettleRoundScores()
     {
         // 우승 동점 판정용. 이번 정산으로 점수가 바뀌기 전에 저장한다.
         var scoreBeforeSettle = _gamePlayers.Values.ToDictionary(gp => gp.Id, gp => gp.Score);

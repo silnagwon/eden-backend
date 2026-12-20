@@ -29,17 +29,16 @@ public sealed partial class Room
     private const int NightSeconds = 15;
     private const int TurnSeconds = 20;
     private const int CyclesPerRound = 3; // 밤-아침 3번 = 1라운드
-    private const int TargetScore = 10;   // TODO: 기획 확정 값으로 교체
+    private const int TargetScore = 15;   // 우승 기준 점수 [기획 초안]
 
     private enum Phase { None, Night, Morning }
 
-    private int curTick = 0;
     private readonly InGameTickManager _tickManager = new(); // 지연 실행 (페이즈 타이머 등). 방 액터 전용
 
     // ---- 게임 상태 (방 액터 전용) ----
     private readonly HashSet<uint> _alive = new(); // 게임에 남아 있는 참가자 (퇴장 = 탈락)
     private readonly Dictionary<uint, InGamePlayer> _gamePlayers = new(); // 게임 시작 시 생성, 종료 / 퇴장 시 버림
-    private int curDay = 0; // 0:0일차 밤, 1:1일차 낮, 2:1일차 밤, 3: 2일차 낮 . . .
+    private int _day;   // 0:0일차 밤, 1:1일차 낮, 2:1일차 밤, 3: 2일차 낮 . . .
     private int _round;        // 현재 라운드 (1부터)
     private int _cycle;        // 라운드 안의 밤-아침 사이클 (1 ~ CyclesPerRound)
     private int _morningCount; // 게임 전체에서 지난 아침 수 (턴 시작 자리 회전용)
@@ -53,8 +52,7 @@ public sealed partial class Room
 
     private void StartGame()
     {
-        curTick = 0;
-        curDay = -1; // 첫 StartNight 에서 0 (0일차 밤)
+        _day = -1; // 첫 StartNight 에서 0 (0일차 밤)
         _round = 0;
         _morningCount = 0;
         _isPlaying = true;
@@ -87,7 +85,11 @@ public sealed partial class Room
         _round++;
         _cycle = 0;
 
-        // TODO: 라운드 시작 처리 - 직업 배정 (MafiaCount / PoliceCount / DoctorCount), 체력/기절 회복, 손패 분배
+        // 체력 회복: 라운드마다 최대 체력(5 - 기절 횟수)으로 되돌린다. 안 하면 지난 라운드 기절자가 계속 턴을 건너뛴다.
+        foreach (var gp in _gamePlayers.Values)
+            gp.Hp = gp.MaxHp;
+
+        // TODO: 라운드 시작 처리 - 직업 배정 (MafiaCount / PoliceCount / DoctorCount), 손패 분배
         AssignRoundQuests(); // logics/Room.Quest.cs (직업 배정 뒤에 와야 진영에 맞는 퀘스트가 배정됨)
 
         StartNight();
@@ -96,7 +98,7 @@ public sealed partial class Room
     private void StartNight()
     {
         _cycle++;
-        curDay++;
+        _day++;
         _phase = Phase.Night;
         _nightSubmitted.Clear();
 
@@ -119,7 +121,7 @@ public sealed partial class Room
 
     private void StartMorning()
     {
-        curDay++;
+        _day++;
         _phase = Phase.Morning;
 
         // 매 아침 시작 자리를 한 칸씩 회전한다. 게임에서 나간 플레이어는 빼고, 기절자는 NextTurn 에서 건너뛴다.
@@ -256,6 +258,8 @@ public sealed partial class Room
         _phase = Phase.None;
         _isPlaying = false;
         _alive.Clear();
+        foreach (var gp in _gamePlayers.Values)
+            gp.ClearQuests(); // 정산 없이 끝난 경우(퇴장) 퀘스트 구독 해제
         _gamePlayers.Clear();
         foreach (var member in _members)
             member.IsReady = false;
@@ -267,7 +271,6 @@ public sealed partial class Room
     // 틱은 1초로 고정합니다.
     private void OnTick()
     {
-        curTick++;
         _tickManager.Tick();
     }
 

@@ -60,7 +60,7 @@ public sealed partial class Room : Actor<RoomEvent>
             _closed = value;
         }
     }
-    private bool _closed; // 제거되었거나 비어서 닫힘. 이후 참가는 RoomNotFound
+    private volatile bool _closed; // RoomTimer 스레드에서도 읽는다. 제거되었거나 비어서 닫힘. 이후 참가는 RoomNotFound
 
     /// <summary>
     /// OutGame 스레드에서 생성된다. 생성자에서 쓴 값은 첫 Post 이후 액터에서 보인다. (큐가 happens-before 보장)

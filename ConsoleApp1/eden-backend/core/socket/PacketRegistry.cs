@@ -76,7 +76,8 @@ public sealed class PacketRegistry
             .Register<ChatNotification>(In, (ushort)ResponseIds.Chat)
             .Register<QuestAssignedNotification>(In, (ushort)ResponseIds.QuestAssigned)
             .Register<QuestCompletedNotification>(In, (ushort)ResponseIds.QuestCompleted)
-            .Register<RoundResultNotification>(In, (ushort)ResponseIds.RoundResult);
+            .Register<RoundResultNotification>(In, (ushort)ResponseIds.RoundResult)
+            .Register<JobAssignedNotification>(In, (ushort)ResponseIds.JobAssigned);
     }
 
     private PacketRegistry Register<T>(PacketTarget target, ushort id) where T : class, IPacket

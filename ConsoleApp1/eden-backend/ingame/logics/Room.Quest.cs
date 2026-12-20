@@ -38,7 +38,7 @@ public sealed partial class Room
         _roundHadFaint = false;
         _questContext ??= new QuestContext(this);
 
-        // TODO: 직업 배정은 이보다 먼저 (진영에 맞는 퀘스트만 배정되도록)
+        // 직업은 StartRound 의 AssignRoundJobs 에서 먼저 배정된다. (진영에 맞는 퀘스트만 배정되도록)
         // 전원 InGamePlayer 가 준비된 뒤 배정한다. (TargetFaint 가 다른 플레이어 중에서 대상을 고름)
         foreach (var gp in _gamePlayers.Values)
         {

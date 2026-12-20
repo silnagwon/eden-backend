@@ -1,4 +1,5 @@
-﻿namespace EdenBackend.Card.Interfaces;
+﻿using EdenBackend.InGame;
+namespace EdenBackend.Card.Interfaces;
 
 public interface ICustomEffect
 {
@@ -9,18 +10,18 @@ public interface ICustomEffect
 
 public interface IDefenseEffect
 {
-    public void ApplyEffect(Player player);
-    public bool CheckEffect(Player player);
+    public void ApplyEffect(InGamePlayer player);
+    public bool CheckEffect(InGamePlayer player);
 }
 
 public interface ILootEffect
 {
-    public void ApplyEffect(Player user, Player target, CardManager manager);
-    public bool CheckEffect(Player user, Player target, CardManager manager);
+    public void ApplyEffect(InGamePlayer user, InGamePlayer target, CardManager manager);
+    public bool CheckEffect(InGamePlayer user, InGamePlayer target, CardManager manager);
 }
 
 public interface IDistributionEffect
 {
-    public void ApplyEffect(Player player, CardManager manager);
-    public bool CheckEffect(Player player, CardManager manager);
+    public void ApplyEffect(InGamePlayer player, CardManager manager);
+    public bool CheckEffect(InGamePlayer player, CardManager manager);
 }

@@ -1,4 +1,5 @@
 using EdenBackend.Card.Interfaces;
+using EdenBackend.InGame;
 
 namespace EdenBackend.Card.Items;
 
@@ -7,7 +8,7 @@ public sealed class AttackCard() : BaseCard(CardId.AttackCard), IStat, ITimeBase
     public ushort Attack { get; set; } = 1;
     public ushort Heal { get; set; } = 0;
 
-    public void ApplyStat(Player owner, Player target, Time time)
+    public void ApplyStat(InGamePlayer owner, InGamePlayer target, Time time)
     {
         if (time == Time.Morning)
         {
@@ -26,7 +27,7 @@ public sealed class AttackCard() : BaseCard(CardId.AttackCard), IStat, ITimeBase
         }
     }
 
-    private void DefaultApplyStat(Player target)
+    private void DefaultApplyStat(InGamePlayer target)
     {
         target.Hp -= Attack;
         if (target.Hp < 0)
@@ -38,15 +39,16 @@ public sealed class AttackCard() : BaseCard(CardId.AttackCard), IStat, ITimeBase
     /// <summary>
     /// owner가 mafia일 때 적용됩니다.
     /// </summary>
-    private void MafiaApplyStat(Player target)
+    private void MafiaApplyStat(InGamePlayer target)
     {
         target.Hp = 0;
     }
 
-    private void NightApplyStat(Player target)
+    private void NightApplyStat(InGamePlayer target)
     {
         if (target.IsGuarded)
         {
+            target.IsGuarded = false; // 방어는 공격 1회만 막는다
             return;
         }
 

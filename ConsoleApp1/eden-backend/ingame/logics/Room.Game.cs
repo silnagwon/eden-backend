@@ -21,7 +21,7 @@ namespace EdenBackend.InGame;
 ///                    │                              NextTurn ⇄ (20초 or EndTurn)
 ///                    │                                           ↓
 ///                    └──────── 사이클 &lt; 3 ──────────────── EndMorning
-///                                                  사이클 == 3 → SettleRound → 목표 점수 도달? EndGame : StartRound
+///                                                  사이클 == 3 → SettleRound → 우승자 있음? EndGame : StartRound
 /// </summary>
 public sealed partial class Room
 {
@@ -29,7 +29,6 @@ public sealed partial class Room
     private const int NightSeconds = 15;
     private const int TurnSeconds = 20;
     private const int CyclesPerRound = 3; // 밤-아침 3번 = 1라운드
-    private const int TargetScore = 15;   // 우승 기준 점수 [기획 초안]
 
     private enum Phase { None, Night, Morning }
 
@@ -176,12 +175,11 @@ public sealed partial class Room
     {
         _phase = Phase.None;
 
-        // TODO: 메인퀘 판정 - 라운드 승리 팀 전원 +2 (시민: 마피아 검거 / 마피아: 시민 제압)
-        SettleRoundQuests(); // logics/Room.Quest.cs - 서브퀘 점수 적용, 달성 내역과 누적 점수 공개
-
-        if (_gamePlayers.Values.Any(gp => gp.Score >= TargetScore))
+        // logics/Room.Quest.cs - 메인퀘 승패 + 서브퀘 + 팀 보너스 적용, 결과 공개, 우승 판정 (GameWinnerJudge)
+        var winners = SettleRoundScores();
+        if (winners.Length > 0)
         {
-            EndGame();
+            EndGame(winners);
             return;
         }
 
@@ -242,16 +240,32 @@ public sealed partial class Room
             EndNightIfAllSubmitted();
     }
 
+    /// <summary>
+    /// 퇴장으로 게임을 이어갈 수 없으면 중단한다. (정상 종료는 SettleRound 의 우승 판정)
+    /// 라운드 도중이라 정산하지 않고, 우승자 없이 지금까지의 누적 점수만 공개한다.
+    /// </summary>
     private void CheckGameEnd()
     {
-        // 임시: 퇴장으로 참가자가 1명 이하가 되면 종료 (정상 종료는 SettleRound 의 목표 점수)
-        if (_alive.Count <= 1)
-            EndGame();
+        if (_alive.Count < MinPlayersToContinue)
+            EndGame([]);
     }
 
-    private void EndGame()
+    /// <summary>게임 중 퇴장으로 남은 참가자가 이보다 적으면 게임을 중단한다. [임시] 혼자 남으면 진행 불가</summary>
+    private const int MinPlayersToContinue = 2;
+
+    /// <param name="winnerIds">우승자. 퇴장으로 중단되면 빈 배열</param>
+    private void EndGame(uint[] winnerIds)
     {
-        Broadcast(new GameEndedNotification { roomId = Id });
+        Broadcast(new GameEndedNotification
+        {
+            roomId = Id,
+            winnerIds = winnerIds,
+            scores = _gamePlayers.Values.Select(gp => new PlayerScore
+            {
+                playerId = gp.Id,
+                score = (uint)gp.Score,
+            }).ToArray(),
+        });
 
         _tickManager.Clear(); // 진행 중이던 페이즈 타이머 등 취소
         _phaseTimer = null;

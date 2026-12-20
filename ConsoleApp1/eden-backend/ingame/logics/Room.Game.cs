@@ -67,8 +67,20 @@ public sealed partial class Room
 
     private void EndGame()
     {
-        EndRound(); // TODO: 라운드 경계는 게임 루프 구현 시 옮긴다
-        Broadcast(new GameEndedNotification { roomId = Id });
+        // TODO: 라운드 경계는 게임 루프 구현 시 옮긴다.
+        //       게임 루프에서는 라운드 끝마다 EndRound() 의 우승자가 있으면 EndGame, 없으면 다음 라운드.
+        //       지금은 게임 = 라운드 1개라, 15점 미만이면 우승자 없이 끝난다.
+        var winners = EndRound();
+        Broadcast(new GameEndedNotification
+        {
+            roomId = Id,
+            winnerIds = winners,
+            scores = _gamePlayers.Values.Select(gp => new PlayerScore
+            {
+                playerId = gp.Id,
+                score = (uint)gp.Score,
+            }).ToArray(),
+        });
 
         _isPlaying = false;
         _alive.Clear();

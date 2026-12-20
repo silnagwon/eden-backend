@@ -54,8 +54,14 @@ public sealed partial class Room
         }
     }
 
-    private void EndRound()
+    /// <summary>
+    /// 라운드 정산. 점수를 적용하고 결과를 공개한 뒤, 우승자 Id 를 반환한다. (없으면 빈 배열 → 다음 라운드)
+    /// </summary>
+    private uint[] EndRound()
     {
+        // 우승 동점 판정용. 이번 정산으로 점수가 바뀌기 전에 저장한다.
+        var scoreBeforeSettle = _gamePlayers.Values.ToDictionary(gp => gp.Id, gp => gp.Score);
+
         // 라운드가 끝나야 판정되는 퀘스트 (밤 미제출, 기절 안 함). 여기서 달성하면 _roundCompleted 에 바로 들어온다.
         foreach (var gp in _gamePlayers.Values.ToArray())
             gp.RaiseRoundEnd();
@@ -101,6 +107,9 @@ public sealed partial class Room
         foreach (var gp in _gamePlayers.Values)
             gp.ClearQuests();
         _roundCompleted.Clear();
+
+        return GameWinnerJudge.FindWinners(_gamePlayers.Values
+            .Select(gp => (gp.Id, gp.Score, scoreBeforeSettle[gp.Id])));
     }
 
     private void OnQuestCompleted(RoomEvent.QuestCompleted e)

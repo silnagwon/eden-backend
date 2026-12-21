@@ -17,11 +17,11 @@ namespace EdenBackend.InGame;
 /// 게임 진행은 루프가 아니라 체인이다. 각 단계는 할 일을 하고 다음 단계를 예약(또는 호출)한 뒤 바로 끝난다.
 /// (액터 안에서 기다리면 그 방의 틱/패킷이 전부 멈춘다)
 ///
-///   StartRound → StartNight ─(15초 or 전원 제출)→ EndNight → StartMorning
+///   StartRound → StartMorning → NextTurn ⇄ (20초 or EndTurn) → EndMorning
 ///                    ↑                                           ↓
-///                    │                              NextTurn ⇄ (20초 or EndTurn)
-///                    │                                           ↓
-///                    └──────── 사이클 &lt; 3 ──────────────── EndMorning
+///                    │                                       StartNight
+///                    │                                           ↓ (15초 or 전원 제출)
+///                    └──────── 사이클 &lt; 3 ──────────────── EndNight
 ///                                                  사이클 == 3 → SettleRound → 우승자 있음? EndGame : StartRound
 /// </summary>
 public sealed partial class Room
@@ -29,7 +29,7 @@ public sealed partial class Room
     // ---- 게임 진행 설정 ----
     private const int NightSeconds = 15;
     private const int TurnSeconds = 20;
-    private const int CyclesPerRound = 3; // 밤-아침 3번 = 1라운드
+    private const int CyclesPerRound = 3; // 아침-밤 3번 = 1라운드
 
     private enum Phase { None, Night, Morning }
 
@@ -38,9 +38,9 @@ public sealed partial class Room
     // ---- 게임 상태 (방 액터 전용) ----
     private readonly HashSet<uint> _alive = new(); // 게임에 남아 있는 참가자 (퇴장 = 탈락)
     private readonly Dictionary<uint, InGamePlayer> _gamePlayers = new(); // 게임 시작 시 생성, 종료 / 퇴장 시 버림
-    private int _day;   // 0:0일차 밤, 1:1일차 낮, 2:1일차 밤, 3: 2일차 낮 . . .
+    private int _day;   // 0:1일차 낮, 1:1일차 밤, 2:2일차 낮, 3:2일차 밤 . . .
     private int _round;        // 현재 라운드 (1부터)
-    private int _cycle;        // 라운드 안의 밤-아침 사이클 (1 ~ CyclesPerRound)
+    private int _cycle;        // 라운드 안의 아침-밤 사이클 (1 ~ CyclesPerRound)
     private int _morningCount; // 게임 전체에서 지난 아침 수 (턴 시작 자리 회전용)
     private Phase _phase;
     private InGameTickManager.Handle? _phaseTimer; // 현재 페이즈/턴 제한 시간. 일찍 끝나면 취소한다.
@@ -55,7 +55,7 @@ public sealed partial class Room
 
     private void StartGame()
     {
-        _day = -1; // 첫 StartNight 에서 0 (0일차 밤)
+        _day = -1; // 첫 StartMorning 에서 0 (1일차 낮)
         _round = 0;
         _morningCount = 0;
         _isPlaying = true;
@@ -94,10 +94,9 @@ public sealed partial class Room
         DealRoundHands(); // logics/Room.Hand.cs (손패를 비우고 시작 장수 지급)
 
         AssignRoundJobs();
-        // TODO: 라운드 시작 처리 - 손패 분배
         AssignRoundQuests(); // logics/Room.Quest.cs (직업 배정 뒤에 와야 진영에 맞는 퀘스트가 배정됨)
 
-        StartNight();
+        StartMorning(); // 사이클은 아침 → 밤
     }
 
     /// <summary>라운드마다 직업을 새로 배정하고 본인에게만 알린다. 마피아에게는 마피아 동료도 알린다.</summary>
@@ -121,12 +120,16 @@ public sealed partial class Room
 
     private void StartNight()
     {
-        _cycle++;
         _day++;
         _phase = Phase.Night;
         _nightSubmitted.Clear();
 
-        // TODO: 알림 - 밤 시작 (라운드, 사이클, 남은 시간)
+        Broadcast(new NightStartedNotification
+        {
+            round = (uint)_round,
+            cycle = (uint)_cycle,
+            timeLimitSeconds = NightSeconds,
+        });
         SetPhaseTimer(NightSeconds, EndNight);
     }
 
@@ -140,11 +143,18 @@ public sealed partial class Room
 
         // TODO: 밤 결과 처리 - 제출된 카드 동시 처리, 기절 판정 (기절자는 한 번에 처리 → 서브퀘 "가장 먼저 기절" 공동 달성)
 
-        StartMorning();
+        _phase = Phase.None;
+
+        // 밤이 사이클의 끝이다. 3번째 밤이 끝나면 정산 (마지막 밤의 기절까지 승패에 반영된다)
+        if (_cycle < CyclesPerRound)
+            StartMorning();
+        else
+            SettleRound();
     }
 
     private void StartMorning()
     {
+        _cycle++;
         _day++;
         _phase = Phase.Morning;
 
@@ -160,7 +170,12 @@ public sealed partial class Room
         _morningCount++;
         _turnIndex = -1;
 
-        // TODO: 알림 - 아침 시작 (턴 순서)
+        Broadcast(new MorningStartedNotification
+        {
+            round = (uint)_round,
+            cycle = (uint)_cycle,
+            turnOrder = _turnOrder.Where(CanTakeTurn).ToArray(), // 기절자는 턴이 없으므로 빼고 알린다
+        });
         NextTurn();
     }
 
@@ -178,8 +193,14 @@ public sealed partial class Room
             if (!CanTakeTurn(_turnOrder[_turnIndex]))
                 continue;
 
-            DrawTurnCards(_turnOrder[_turnIndex]); // logics/Room.Hand.cs (턴 시작 드로우)
-            // TODO: 알림 - 턴 시작 (턴 플레이어, 남은 시간)
+            uint turnPlayerId = _turnOrder[_turnIndex];
+            // 턴 시작을 먼저 알리고 드로우한다. (클라는 턴 표시 후 손패 갱신을 받는다)
+            Broadcast(new TurnStartedNotification
+            {
+                playerId = turnPlayerId,
+                timeLimitSeconds = TurnSeconds,
+            });
+            DrawTurnCards(turnPlayerId); // logics/Room.Hand.cs (턴 시작 드로우)
             SetPhaseTimer(TurnSeconds, NextTurn);
             return;
         }
@@ -190,14 +211,10 @@ public sealed partial class Room
     private void EndMorning()
     {
         _phase = Phase.None;
-
-        if (_cycle < CyclesPerRound)
-            StartNight();
-        else
-            SettleRound();
+        StartNight(); // 아침 다음은 항상 같은 사이클의 밤
     }
 
-    /// <summary>밤-아침 3사이클이 끝나면 실행된다. 라운드 중 승부가 나도 3사이클을 다 돈 뒤 여기서 판정한다.</summary>
+    /// <summary>아침-밤 3사이클이 끝나면 실행된다. 라운드 중 승부가 나도 3사이클을 다 돈 뒤 여기서 판정한다.</summary>
     private void SettleRound()
     {
         _phase = Phase.None;

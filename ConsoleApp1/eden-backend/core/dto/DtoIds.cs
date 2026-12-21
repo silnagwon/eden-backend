@@ -59,6 +59,11 @@ public enum ResponseIds : ushort
     HandUpdated = 3109,
     DiscardRequired = 3110,
 
+    // Ingame - 진행 알림 (logics/Room.Game.cs)
+    NightStarted = 3111,
+    MorningStarted = 3112,
+    TurnStarted = 3113,
+
     // Ingame - 알림
     GameStarted = 3101,
     PlayerEliminated = 3102,

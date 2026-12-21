@@ -105,7 +105,6 @@ public sealed partial class Room
         _day++;
         _phase = Phase.Night;
         _nightSubmitted.Clear();
-        DrawCycleCards(); // logics/Room.Hand.cs (사이클 시작 드로우, 첫 사이클 포함)
 
         // TODO: 알림 - 밤 시작 (라운드, 사이클, 남은 시간)
         SetPhaseTimer(NightSeconds, EndNight);
@@ -159,7 +158,8 @@ public sealed partial class Room
             if (!CanTakeTurn(_turnOrder[_turnIndex]))
                 continue;
 
-            // TODO: 턴 시작 처리 (드로우 등) + 알림 - 턴 시작 (턴 플레이어, 남은 시간)
+            DrawTurnCards(_turnOrder[_turnIndex]); // logics/Room.Hand.cs (턴 시작 드로우)
+            // TODO: 알림 - 턴 시작 (턴 플레이어, 남은 시간)
             SetPhaseTimer(TurnSeconds, NextTurn);
             return;
         }

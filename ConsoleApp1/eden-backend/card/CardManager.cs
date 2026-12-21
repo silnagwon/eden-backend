@@ -65,6 +65,7 @@ public class CardManager
             throw new InvalidCastException($"Card {cardId} isn't assignable to {typeof(T).Name}");
         }
         
+        typedCard.InstanceId = _cardId;
         _byIds.TryAdd(_cardId++, typedCard);
         return typedCard;
     }

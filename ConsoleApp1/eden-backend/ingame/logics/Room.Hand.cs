@@ -1,0 +1,125 @@
+using EdenBackend.Core.Dto.Notification;
+using EdenBackend.Core.Dto.Request;
+using EdenBackend.Players;
+
+namespace EdenBackend.InGame;
+
+/// <summary>
+/// 손패. 모두 방 액터에서 실행된다. 손패는 비공개라 변할 때마다 본인에게만 전체 목록을 보낸다.
+///
+///   라운드 시작 : 손패를 비우고 4장 지급
+///   사이클 시작 : (밤 시작, 첫 사이클 포함) 행동 가능한 플레이어에게 2장 드로우
+///   상한        : 6장. 넘는 것은 허용하고, 자기 아침 턴이 끝날 때 초과분을 버린다.
+///                 EndTurn 시 초과면 턴을 넘기지 않고 버리기를 요구(DiscardRequired)한다.
+///                 버려서 6장 이하가 되면 턴이 넘어간다. 턴 시간이 다 되면 초과분을 무작위로 버린다.
+///
+/// 카드는 공용 덱 없이 매번 무작위로 생성한다. (CardManager.CreateCardByRandom)
+/// </summary>
+public sealed partial class Room
+{
+    private const int StartingHandSize = 4;
+    private const int DrawPerCycle = 2;
+    private const int MaxHandSize = 6;
+
+    // 현재 턴 플레이어가 EndTurn 했지만 손패가 초과라 버리기를 기다리는 중
+    private bool _awaitingDiscard;
+
+    /// <summary>라운드 시작 시 손패를 비우고 시작 장수만큼 지급한다.</summary>
+    private void DealRoundHands()
+    {
+        foreach (var gp in _gamePlayers.Values)
+        {
+            gp.Cards.Clear();
+            DrawCards(gp, StartingHandSize);
+            SendHand(gp);
+        }
+    }
+
+    /// <summary>사이클(밤) 시작 시 드로우. 기절자는 행동할 수 없으므로 받지 않는다.</summary>
+    private void DrawCycleCards()
+    {
+        foreach (var gp in _gamePlayers.Values)
+        {
+            if (!gp.CanDo())
+                continue;
+
+            DrawCards(gp, DrawPerCycle);
+            SendHand(gp);
+        }
+    }
+
+    private void DrawCards(InGamePlayer gp, int count)
+    {
+        for (int i = 0; i < count; i++)
+            gp.Cards.Add(_cardManager.CreateCardByRandom());
+    }
+
+    private static int HandOverflow(InGamePlayer gp) => Math.Max(0, gp.Cards.Count - MaxHandSize);
+
+    /// <summary>
+    /// 지금 턴인 플레이어의 턴을 정리한다. NextTurn 에서 다음 사람에게 넘기기 전에 호출된다.
+    /// 버리지 못한 초과분(시간 초과 등)은 무작위로 버린다.
+    /// </summary>
+    private void FinishTurnHand()
+    {
+        _awaitingDiscard = false;
+
+        if (CurrentTurnPlayerId is not { } id || !_gamePlayers.TryGetValue(id, out var gp))
+            return;
+
+        int overflow = HandOverflow(gp);
+        if (overflow == 0)
+            return;
+
+        for (int i = 0; i < overflow; i++)
+            gp.Cards.RemoveAt(Random.Shared.Next(gp.Cards.Count));
+        SendHand(gp);
+    }
+
+    /// <summary>EndTurn 시 손패가 초과면 버리기를 요구하고 true 를 반환한다. (턴을 넘기지 않음)</summary>
+    private bool RequireDiscardIfOverflow(InGamePlayer gp)
+    {
+        int overflow = HandOverflow(gp);
+        if (overflow == 0)
+            return false;
+
+        _awaitingDiscard = true;
+        gp.Send(new DiscardRequiredNotification { count = (uint)overflow });
+        return true;
+    }
+
+    /// <summary>
+    /// 초과분 버리기. 자기 아침 턴에만, 초과한 장수 이하로만 버릴 수 있다. (상한 아래로 버리는 것은 불가)
+    /// 버리기 대기 중이었고 상한 이하가 되면 턴을 넘긴다.
+    /// </summary>
+    private void OnDiscardCard(Player player, DiscardCardRequest req)
+    {
+        if (CurrentTurnPlayerId != player.Id || !_gamePlayers.TryGetValue(player.Id, out var gp))
+            return; // 자기 턴이 아님
+
+        uint[] ids = req.cardInstanceIds;
+        if (ids.Length == 0 || ids.Length > HandOverflow(gp) || ids.Distinct().Count() != ids.Length)
+            return; // 버릴 수 없는 장수 / 중복
+
+        if (!ids.All(id => gp.Cards.Any(c => c.InstanceId == id)))
+            return; // 가지고 있지 않은 카드
+
+        gp.Cards.RemoveAll(c => ids.Contains(c.InstanceId));
+        SendHand(gp);
+
+        if (_awaitingDiscard && HandOverflow(gp) == 0)
+            NextTurn();
+    }
+
+    private static void SendHand(InGamePlayer gp)
+    {
+        gp.Send(new HandUpdatedNotification
+        {
+            cards = gp.Cards.Select(c => new HandCard
+            {
+                cardInstanceId = c.InstanceId,
+                cardId = c.CardId,
+            }).ToArray(),
+        });
+    }
+}

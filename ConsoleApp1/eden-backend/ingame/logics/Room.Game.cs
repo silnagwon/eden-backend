@@ -93,10 +93,30 @@ public sealed partial class Room
             gp.Hp = gp.MaxHp;
         DealRoundHands(); // logics/Room.Hand.cs (손패를 비우고 시작 장수 지급)
 
-        // TODO: 라운드 시작 처리 - 직업 배정 (MafiaCount / PoliceCount / DoctorCount), 손패 분배
+        AssignRoundJobs();
+        // TODO: 라운드 시작 처리 - 손패 분배
         AssignRoundQuests(); // logics/Room.Quest.cs (직업 배정 뒤에 와야 진영에 맞는 퀘스트가 배정됨)
 
         StartNight();
+    }
+
+    /// <summary>라운드마다 직업을 새로 배정하고 본인에게만 알린다. 마피아에게는 마피아 동료도 알린다.</summary>
+    private void AssignRoundJobs()
+    {
+        var jobs = JobAssigner.Assign(_gamePlayers.Keys, MafiaCount, PoliceCount, DoctorCount, Random.Shared);
+        foreach (var (id, job) in jobs)
+            _gamePlayers[id].Job = job;
+
+        uint[] mafiaIds = jobs.Where(kv => kv.Value == PlayerJob.MAFIA).Select(kv => kv.Key).ToArray();
+        foreach (var gp in _gamePlayers.Values)
+        {
+            gp.Send(new JobAssignedNotification
+            {
+                round = (uint)_round,
+                job = gp.Job!.Value,
+                mafiaPlayerIds = gp.Job == PlayerJob.MAFIA ? mafiaIds : [],
+            });
+        }
     }
 
     private void StartNight()

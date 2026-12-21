@@ -8,7 +8,7 @@ namespace EdenBackend.InGame;
 /// 손패. 모두 방 액터에서 실행된다. 손패는 비공개라 변할 때마다 본인에게만 전체 목록을 보낸다.
 ///
 ///   라운드 시작 : 손패를 비우고 4장 지급
-///   사이클 시작 : (밤 시작, 첫 사이클 포함) 행동 가능한 플레이어에게 2장 드로우
+///   턴 시작     : 자기 아침 턴이 시작될 때 2장 드로우 (밤에는 드로우 없음. 기절자는 턴이 없으므로 못 받음)
 ///   상한        : 6장. 넘는 것은 허용하고, 자기 아침 턴이 끝날 때 초과분을 버린다.
 ///                 EndTurn 시 초과면 턴을 넘기지 않고 버리기를 요구(DiscardRequired)한다.
 ///                 버려서 6장 이하가 되면 턴이 넘어간다. 턴 시간이 다 되면 초과분을 무작위로 버린다.
@@ -18,7 +18,7 @@ namespace EdenBackend.InGame;
 public sealed partial class Room
 {
     private const int StartingHandSize = 4;
-    private const int DrawPerCycle = 2;
+    private const int DrawPerTurn = 2;
     private const int MaxHandSize = 6;
 
     // 현재 턴 플레이어가 EndTurn 했지만 손패가 초과라 버리기를 기다리는 중
@@ -35,17 +35,14 @@ public sealed partial class Room
         }
     }
 
-    /// <summary>사이클(밤) 시작 시 드로우. 기절자는 행동할 수 없으므로 받지 않는다.</summary>
-    private void DrawCycleCards()
+    /// <summary>자기 아침 턴 시작 시 드로우. NextTurn 이 턴을 줄 때 호출한다. (기절자는 턴을 건너뛰므로 받지 않음)</summary>
+    private void DrawTurnCards(uint playerId)
     {
-        foreach (var gp in _gamePlayers.Values)
-        {
-            if (!gp.CanDo())
-                continue;
+        if (!_gamePlayers.TryGetValue(playerId, out var gp))
+            return;
 
-            DrawCards(gp, DrawPerCycle);
-            SendHand(gp);
-        }
+        DrawCards(gp, DrawPerTurn);
+        SendHand(gp);
     }
 
     private void DrawCards(InGamePlayer gp, int count)

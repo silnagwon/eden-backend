@@ -215,15 +215,51 @@ public sealed partial class Room
         if (message.Length > ChatMaxLength)
             return;
 
-        // TODO: 게임 중 채팅 제한 규칙 (밤 페이즈, 탈락자, 마피아 전용 채팅 등)
-        if (_isPlaying && _gamePlayers.TryGetValue(member.Player.Id, out var gp))
-            gp.RaiseChatting(message);
+        InGamePlayer? gp = null;
+        if (_isPlaying && !_gamePlayers.TryGetValue(member.Player.Id, out gp))
+            return; // 게임 중인데 참가자가 아님 (탈락 직후 도착 등)
 
-        Broadcast(new ChatNotification
+        if (ResolveChatChannel(gp) is not { } channel)
+            return; // 지금은 채팅할 수 없음 (밤의 생존 비마피아)
+
+        gp?.RaiseChatting(message);
+
+        var notify = new ChatNotification
         {
+            channel = channel,
             playerId = member.Player.Id,
             nickname = member.Profile.Nickname,
             message = message,
-        });
+        };
+        foreach (var m in _members)
+            if (CanReceiveChat(m, channel))
+                m.Player.Send(notify);
+    }
+
+    /// <summary>
+    /// 보낸 사람이 지금 쓸 수 있는 채널. 못 쓰면 null. (규칙은 <see cref="ChatChannel" /> 참고)
+    ///   대기실                    : All
+    ///   기절자 (페이즈 무관)       : Fainted   (기절한 마피아도 마피아 채팅에서 빠진다)
+    ///   생존자, 아침 / 페이즈 사이 : All
+    ///   생존자, 밤                 : 마피아면 Mafia, 아니면 불가
+    /// </summary>
+    private ChatChannel? ResolveChatChannel(InGamePlayer? sender)
+    {
+        if (sender == null) return ChatChannel.All; // 대기실
+        if (!sender.CanDo()) return ChatChannel.Fainted;
+        if (_phase != Phase.Night) return ChatChannel.All;
+        return sender.Job == PlayerJob.MAFIA ? ChatChannel.Mafia : null;
+    }
+
+    /// <summary>기절자는 생존자 채팅(All, Mafia)도 볼 수 있다. 기절자 채팅은 기절자만 본다.</summary>
+    private bool CanReceiveChat(Member member, ChatChannel channel)
+    {
+        if (channel == ChatChannel.All)
+            return true;
+        if (!_gamePlayers.TryGetValue(member.Player.Id, out var gp))
+            return false;
+        if (!gp.CanDo())
+            return true; // 기절자: Fainted, Mafia 모두 받음
+        return channel == ChatChannel.Mafia && gp.Job == PlayerJob.MAFIA;
     }
 }

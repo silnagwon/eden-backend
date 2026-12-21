@@ -6,12 +6,12 @@ namespace EdenBackend.InGame.Quests;
 /// </summary>
 public static class QuestPool
 {
-    // 약탈 2회 성공(StealSuccess)은 카드 시스템 이후 추가
     private static readonly Func<IQuest>[] SubQuests =
     [
         () => new UseAttackCardQuest(),
         () => new UseHealCardQuest(),
         () => new NoNightSubmitQuest(),
+        () => new StealSuccessQuest(),
         () => new TargetFaintQuest(),
         () => new NeverFaintQuest(),
         () => new FirstFaintQuest(),

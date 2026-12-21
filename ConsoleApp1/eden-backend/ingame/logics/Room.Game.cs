@@ -142,6 +142,7 @@ public sealed partial class Room
         CancelPhaseTimer();
 
         // TODO: 밤 결과 처리 - 제출된 카드 동시 처리, 기절 판정 (기절자는 한 번에 처리 → 서브퀘 "가장 먼저 기절" 공동 달성)
+        //       퀘스트 이벤트: 카드마다 RaiseCardUsed, 약탈 성공 RaiseSteal, 피해 RaiseDamage, 기절자 묶음 RaiseFaints (logics/Room.Quest.cs)
 
         _phase = Phase.None;
 
@@ -376,14 +377,14 @@ public sealed partial class Room
         // TODO: cardDatas 각각 카드 소유 확인, 카드 종류별 대상 검증
         //       (공격/회복(자신 포함)/약탈: 대상 필요, 방어/보급: 불필요)
         // TODO: 공격이면 대상에게 방어 반응 요청 (대상별 대기 중인 공격은 하나)
-        // TODO: 퀘스트 이벤트 - 카드마다 RaiseCard, 공격 카드면 RaiseAttack(막혀도), 회복 카드면 RaiseHeal
+        // TODO: 퀘스트 이벤트 - 카드마다 RaiseCardUsed(막힌 공격 포함), 약탈로 카드를 가져왔으면 RaiseSteal (logics/Room.Quest.cs)
         // TODO: 카드를 전부 썼으면 NextTurn()
     }
 
     private void OnGuardAttackMorning(Player player, GuardAttackMorningRequest req)
     {
         // TODO: player 에게 대기 중인 공격이 있는지 확인, 방어 카드 소유 확인, 피해 계산
-        // TODO: 퀘스트 이벤트 - 피해 시 RaiseDamage, 기절 시 RaiseFaints([기절자])
+        // TODO: 퀘스트 이벤트 - 막혀도 공격자 RaiseCardUsed, 피해 시 RaiseDamage, 기절 시 RaiseFaints([기절자]) (logics/Room.Quest.cs)
     }
 
     private void OnEndTurn(Player player)

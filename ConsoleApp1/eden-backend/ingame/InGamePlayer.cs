@@ -36,6 +36,7 @@ public sealed class InGamePlayer
     public event Action<CardEventArgs>? OnCard;
     public event Action<AttackEventArgs>? OnAttack;
     public event Action<HealEventArgs>? OnHeal;
+    public event Action<StealEventArgs>? OnSteal;
     public event Action<DamageEventArgs>? OnDamage;
     public event Action<FaintEventArgs>? OnFaint;
     public event Action<NightSubmitEventArgs>? OnNightSubmit;
@@ -112,6 +113,7 @@ public sealed class InGamePlayer
     internal void RaiseCard(uint cardId) => OnCard?.Invoke(new CardEventArgs(cardId));
     internal void RaiseAttack(InGamePlayer target) => OnAttack?.Invoke(new AttackEventArgs(target));
     internal void RaiseHeal(InGamePlayer target) => OnHeal?.Invoke(new HealEventArgs(target));
+    internal void RaiseSteal(InGamePlayer target) => OnSteal?.Invoke(new StealEventArgs(target));
     internal void RaiseDamage(InGamePlayer? attacker, int amount) => OnDamage?.Invoke(new DamageEventArgs(attacker, amount));
     internal void RaiseFaint(bool isFirstInRound) => OnFaint?.Invoke(new FaintEventArgs(isFirstInRound));
     internal void RaiseNightSubmit(int cardCount) => OnNightSubmit?.Invoke(new NightSubmitEventArgs(cardCount));

@@ -1,3 +1,4 @@
+using EdenBackend.Card;
 using EdenBackend.Core.Dto.Notification;
 using EdenBackend.InGame.Quests;
 
@@ -126,6 +127,34 @@ public sealed partial class Room
             questType = e.Type,
             bonusScore = (uint)e.BonusScore,
         });
+    }
+
+    // ------------------------------------------------------------------
+    // 퀘스트 이벤트 발생 지점. 카드 / 피해 / 기절 처리 코드가 결과를 적용한 뒤 호출한다.
+    //
+    //   카드 1장 사용      → RaiseCardUsed(사용자, 카드, 대상)   (아침 사용, 밤 결과 처리 공통)
+    //   약탈로 카드를 가져옴 → 사용자.RaiseSteal(대상)           (LootCard.CheckEffect 가 true 여서 실제로 가져왔을 때만)
+    //   피해를 받음        → 대상.RaiseDamage(공격자, 피해량)
+    //   기절함            → RaiseFaints(기절자 목록)            (동시에 처리된 기절은 한 번에)
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// 카드 1장을 사용한 뒤 호출한다. 한 요청에 여러 장이면 장마다 한 번.
+    /// 공격은 방어에 막혀도 1회로 센다. 회복은 자신에게 써도 1회.
+    /// </summary>
+    /// <param name="target">공격 / 회복 / 약탈의 대상. 방어 / 보급은 null</param>
+    private static void RaiseCardUsed(InGamePlayer user, BaseCard card, InGamePlayer? target)
+    {
+        user.RaiseCard(card.InstanceId);
+        switch (card.CardType)
+        {
+            case CardType.Attack when target != null:
+                user.RaiseAttack(target);
+                break;
+            case CardType.Heal when target != null:
+                user.RaiseHeal(target);
+                break;
+        }
     }
 
     /// <summary>

@@ -9,7 +9,7 @@ public enum QuestType : byte
     UseAttackCard = 1,   // 공격 카드 3회 이상 사용
     UseHealCard = 2,     // 회복 카드 3회 이상 사용
     NoNightSubmit = 3,   // 밤에 카드를 한 번도 제출하지 않음
-    StealSuccess = 4,    // 약탈 2회 성공 (카드 시스템 이후 구현)
+    StealSuccess = 4,    // 약탈 2회 성공
     TargetFaint = 5,     // 특정 플레이어(랜덤, 본인 제외)가 기절한다
     NeverFaint = 6,      // 한 번도 기절하지 않고 라운드 종료
     FirstFaint = 7,      // 가장 먼저 기절당한다

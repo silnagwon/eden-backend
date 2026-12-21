@@ -12,6 +12,9 @@ public readonly record struct AttackEventArgs(InGamePlayer Target);
 /// <summary>회복 카드를 사용함. (카드 1장 = 1회, 대상은 자신 포함)</summary>
 public readonly record struct HealEventArgs(InGamePlayer Target);
 
+/// <summary>약탈에 성공함. (대상 손패에서 실제로 1장을 가져왔을 때만. 막히거나 빼앗을 카드가 없으면 발생하지 않는다)</summary>
+public readonly record struct StealEventArgs(InGamePlayer Target);
+
 /// <summary>피해를 받음.</summary>
 public readonly record struct DamageEventArgs(InGamePlayer? Attacker, int Amount);
 

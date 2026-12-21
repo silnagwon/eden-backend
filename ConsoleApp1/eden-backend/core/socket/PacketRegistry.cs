@@ -73,6 +73,10 @@ public sealed class PacketRegistry
             .Register<HandUpdatedNotification>(In, (ushort)ResponseIds.HandUpdated)
             .Register<DiscardRequiredNotification>(In, (ushort)ResponseIds.DiscardRequired)
 
+            .Register<NightStartedNotification>(In, (ushort)ResponseIds.NightStarted)
+            .Register<MorningStartedNotification>(In, (ushort)ResponseIds.MorningStarted)
+            .Register<TurnStartedNotification>(In, (ushort)ResponseIds.TurnStarted)
+
             .Register<GameStartedNotification>(In, (ushort)ResponseIds.GameStarted)
             .Register<PlayerEliminatedNotification>(In, (ushort)ResponseIds.PlayerEliminated)
             .Register<GameEndedNotification>(In, (ushort)ResponseIds.GameEnded)

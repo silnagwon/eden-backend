@@ -59,4 +59,4 @@ public partial class CardData
 
     // [MemoryPackOnDeserialized]
     // private void Validate() {}
-}
+}

@@ -73,4 +73,5 @@ public enum ResponseIds : ushort
     QuestCompleted = 3106,
     RoundResult = 3107,
     JobAssigned = 3108,
+    AttackGuardGuide = 3109,
 }

@@ -108,15 +108,9 @@ public sealed partial class Room
             NextTurn();
     }
 
-    private static void SendHand(InGamePlayer gp)
-    {
-        gp.Send(new HandUpdatedNotification
-        {
-            cards = gp.Cards.Select(c => new HandCard
-            {
-                cardInstanceId = c.InstanceId,
-                cardId = c.CardId,
-            }).ToArray(),
-        });
-    }
+    private static void SendHand(InGamePlayer gp) => gp.Send(new HandUpdatedNotification { cards = MakeHand(gp) });
+
+    /// <summary>패킷에 담을 손패 전체.</summary>
+    private static HandCard[] MakeHand(InGamePlayer gp) =>
+        gp.Cards.Select(c => new HandCard { cardInstanceId = c.InstanceId, cardId = c.CardId }).ToArray();
 }

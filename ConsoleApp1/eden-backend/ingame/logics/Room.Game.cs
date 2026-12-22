@@ -104,6 +104,10 @@ public sealed partial class Room
     private PlayerHp[] MakeHps() =>
         _gamePlayers.Values.Select(gp => new PlayerHp { playerId = gp.Id, hp = (uint)gp.Hp }).ToArray();
 
+    /// <summary>패킷에 담을 전원의 누적 점수.</summary>
+    private PlayerScore[] MakeScores() =>
+        _gamePlayers.Values.Select(gp => new PlayerScore { playerId = gp.Id, score = (uint)gp.Score }).ToArray();
+
     /// <summary>라운드마다 직업을 새로 배정하고 본인에게만 알린다. 마피아에게는 마피아 동료도 알린다.</summary>
     private void AssignRoundJobs()
     {
@@ -111,17 +115,22 @@ public sealed partial class Room
         foreach (var (id, job) in jobs)
             _gamePlayers[id].Job = job;
 
-        uint[] mafiaIds = jobs.Where(kv => kv.Value == PlayerJob.MAFIA).Select(kv => kv.Key).ToArray();
         foreach (var gp in _gamePlayers.Values)
         {
             gp.Send(new JobAssignedNotification
             {
                 round = (uint)_round,
                 job = gp.Job!.Value,
-                mafiaPlayerIds = gp.Job == PlayerJob.MAFIA ? mafiaIds : [],
+                mafiaPlayerIds = VisibleMafiaIds(gp),
             });
         }
     }
+
+    /// <summary>이 플레이어가 알 수 있는 마피아. 마피아면 본인 포함 전원, 아니면 빈 배열.</summary>
+    private uint[] VisibleMafiaIds(InGamePlayer viewer) =>
+        viewer.Job == PlayerJob.MAFIA
+            ? _gamePlayers.Values.Where(gp => gp.Job == PlayerJob.MAFIA).Select(gp => gp.Id).ToArray()
+            : [];
 
     private void StartNight()
     {
@@ -315,11 +324,7 @@ public sealed partial class Room
         {
             roomId = Id,
             winnerIds = winnerIds,
-            scores = _gamePlayers.Values.Select(gp => new PlayerScore
-            {
-                playerId = gp.Id,
-                score = (uint)gp.Score,
-            }).ToArray(),
+            scores = MakeScores(),
         });
 
         _tickManager.Clear(); // 진행 중이던 페이즈 타이머 등 취소
@@ -350,15 +355,15 @@ public sealed partial class Room
 
     private void OnGamePacket(Player player, IPacket packet)
     {
-        if (!_isPlaying)
-            return; // 대기 중 게임 행동은 버림
-
-        // 재동기화는 탈락자(관전)도 가능
-        if (packet is SynchronizeStateRequest sync)
+        // 재동기화는 대기 중에도, 탈락자(관전)도 가능
+        if (packet is SynchronizeStateRequest)
         {
-            OnSynchronizeState(player, sync);
+            OnSynchronizeState(player); // logics/Room.Sync.cs
             return;
         }
+
+        if (!_isPlaying)
+            return; // 대기 중 게임 행동은 버림
 
         if (!_alive.Contains(player.Id))
             return; // 탈락자의 행동은 버림
@@ -400,10 +405,5 @@ public sealed partial class Room
             gp.RaiseNightSubmit(0);
 
         EndNightIfAllSubmitted();
-    }
-
-    private void OnSynchronizeState(Player player, SynchronizeStateRequest req)
-    {
-        // TODO: lastStateVersion 이후 상태(또는 전체 스냅샷) 전송
     }
 }

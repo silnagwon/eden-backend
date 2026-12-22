@@ -52,6 +52,9 @@ public enum ResponseIds : ushort
     Kick = 2010,
     Heartbeat = 2011,
 
+    // Ingame - 응답
+    SynchronizeState = 2101, // logics/Room.Sync.cs
+
     // Outgame - 알림
     RoomState = 3001,
     Kicked = 3002,

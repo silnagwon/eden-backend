@@ -16,6 +16,7 @@ namespace EdenBackend.InGame;
 ///   그 외 전부 (멤버, 방장, 준비, 진행, 게임)   : 방 액터 전용.
 ///     대기실 처리 : logics/Room.Lobby.cs
 ///     게임 진행   : logics/Room.Game.cs
+///     재동기화    : logics/Room.Sync.cs
 ///
 /// OutGame 과는 이벤트로만 주고받는다.
 ///   OutGame → 방 : RoomEvent (Created, Join, Leave, ProfileChanged, PlayerPacket)
@@ -207,6 +208,7 @@ public sealed partial class Room : Actor<RoomEvent>
         StartGameRequest => new StartGameResponse { result = result },
         KickRequest => new KickResponse { result = result },
         RemoveRoomRequest => new RemoveRoomResponse { result = result },
+        SynchronizeStateRequest => new SynchronizeStateResponse { result = result, game = null },
         _ => null,
     };
 }

@@ -101,11 +101,7 @@ public sealed partial class Room
         {
             winnerTeam = winnerTeam,
             quests = results.ToArray(),
-            scores = _gamePlayers.Values.Select(gp => new PlayerScore
-            {
-                playerId = gp.Id,
-                score = (uint)gp.Score,
-            }).ToArray(),
+            scores = MakeScores(), // logics/Room.Game.cs
         });
 
         foreach (var gp in _gamePlayers.Values)

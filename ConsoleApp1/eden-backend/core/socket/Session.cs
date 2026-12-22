@@ -92,8 +92,10 @@ public sealed class Session
         finally
         {
             Close(reason);
-            try { await sendTask.ConfigureAwait(false); } catch { /* SendLoop 내부에서 처리됨 */ }
+            // 송신 루프를 기다리기 전에 소켓을 먼저 닫는다. 상대가 데이터를 읽지 않으면 SendAsync 는
+            // Shutdown 만으로 풀리지 않아, 순서를 바꾸면 여기서 멈추고 Disconnected 가 나가지 않는다.
             _socket.Dispose();
+            try { await sendTask.ConfigureAwait(false); } catch { /* SendLoop 내부에서 처리됨 */ }
 
             _onClosed(this);
             // 이 세션의 마지막 이벤트. 이후로 이 세션의 Received 는 절대 들어오지 않는다.

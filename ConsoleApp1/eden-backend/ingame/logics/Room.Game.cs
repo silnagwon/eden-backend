@@ -1,4 +1,5 @@
 using EdenBackend.Card;
+using EdenBackend.Card.Interfaces;
 using EdenBackend.InGame.Utils;
 using EdenBackend.Core.Dto;
 using EdenBackend.Core.Dto.Notification;
@@ -371,14 +372,80 @@ public sealed partial class Room
     {
         if (CurrentTurnPlayerId != player.Id)
             return; // 자기 턴이 아님
+        
+        if (!_gamePlayers.TryGetValue(player.Id, out var gp))
+        {
+            return;
+        }
+
+        foreach (var cardData in req.cardDatas)
+        {
+            if (!_gamePlayers.TryGetValue(cardData.targetPlayerId, out var target))
+            {
+                continue;
+            }
+
+            var card = _cardManager.GetCardById(cardData.cardInstanceId);
+
+            if (!gp.Cards.Contains(card))
+            {
+                continue;
+            }
+
+            switch (card.CardType)
+            {
+                case CardType.Attack:
+                    if (card is IStat and ITimeBaseStatApplier attackApplier)
+                    {
+                        attackApplier.ApplyStat(gp, target, Time.Morning);
+                    }
+
+                    break;
+                
+                case CardType.Defense:
+                    if (card is IDefenseEffect defenseEffect && defenseEffect.CheckEffect(gp))
+                    {
+                        defenseEffect.ApplyEffect(gp);
+                    }
+                    
+                    break;
+                
+                case CardType.Heal:
+                    if (card is IStat and ITimeBaseStatApplier healApplier)
+                    {
+                        healApplier.ApplyStat(gp, target, Time.Morning);
+                    }
+
+                    break;
+                
+                case CardType.Loot:
+                    if (card is ILootEffect lootEffect && lootEffect.CheckEffect(gp, target, _cardManager))
+                    {
+                        lootEffect.ApplyEffect(gp, target, _cardManager);
+                    }
+
+                    break;
+                
+                case CardType.Distribution:
+                    if (card is IDistributionEffect distributionEffect &&
+                        distributionEffect.CheckEffect(gp, _cardManager))
+                    {
+                        distributionEffect.ApplyEffect(gp, _cardManager);
+                    }
+                    
+                    break;
+            }
+            
+            gp.Cards.Remove(card);
+        }
+        
+        NextTurn();
 
         // 한 요청에 여러 장(cardDatas)을 쓸 수 있다.
-        // TODO: CardData 를 서버가 지정한 카드별 사용 형식으로 받도록 조정 (카드 종류별 필요한 필드)
         // TODO: cardDatas 각각 카드 소유 확인, 카드 종류별 대상 검증
         //       (공격/회복(자신 포함)/약탈: 대상 필요, 방어/보급: 불필요)
         // TODO: 공격이면 대상에게 방어 반응 요청 (대상별 대기 중인 공격은 하나)
         // TODO: 퀘스트 이벤트 - 카드마다 RaiseCardUsed(막힌 공격 포함), 약탈로 카드를 가져왔으면 RaiseSteal (logics/Room.Quest.cs)
-        // TODO: 카드를 전부 썼으면 NextTurn()
     }
 
     private void OnGuardAttackMorning(Player player, GuardAttackMorningRequest req)

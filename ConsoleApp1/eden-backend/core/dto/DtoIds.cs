@@ -73,5 +73,9 @@ public enum ResponseIds : ushort
     QuestCompleted = 3106,
     RoundResult = 3107,
     JobAssigned = 3108,
-    AttackGuardGuide = 3109,
+
+    // Ingame - 아침 카드 (logics/Room.Morning.cs)
+    AttackGuardGuide = 3114,
+    MorningCardUsed = 3115,
+    MorningAttackResult = 3116,
 }

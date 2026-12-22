@@ -1,6 +1,4 @@
-using System.Collections.Concurrent;
 using EdenBackend.Card;
-using EdenBackend.Card.Interfaces;
 using EdenBackend.InGame.Utils;
 using EdenBackend.Core.Dto;
 using EdenBackend.Core.Dto.Notification;
@@ -90,7 +88,7 @@ public sealed partial class Room
         _round++;
         _cycle = 0;
 
-        // 체력 회복: 라운드마다 최대 체력(5 - 기절 횟수)으로 되돌린다. 안 하면 지난 라운드 기절자가 계속 턴을 건너뛴다.
+        // 체력 회복: 라운드마다 최대 체력(5 - 기절 횟수, 최소 1)으로 되돌린다. 안 하면 지난 라운드 기절자가 계속 턴을 건너뛴다.
         foreach (var gp in _gamePlayers.Values)
             gp.Hp = gp.MaxHp;
         DealRoundHands(); // logics/Room.Hand.cs (손패를 비우고 시작 장수 지급)
@@ -160,6 +158,9 @@ public sealed partial class Room
         _cycle++;
         _day++;
         _phase = Phase.Morning;
+
+        foreach (var gp in _gamePlayers.Values)
+            gp.GuardCount = 0; // 쓰이지 않은 밤 방어는 그 밤에만 유효하다
 
         // 매 아침 시작 자리를 한 칸씩 회전한다. 게임에서 나간 플레이어는 빼고, 기절자는 NextTurn 에서 건너뛴다.
         _turnOrder.Clear();
@@ -280,6 +281,8 @@ public sealed partial class Room
         if (!_isPlaying)
             return;
 
+        DropPendingAttackOf(player.Id); // logics/Room.Morning.cs
+
         // 진행 중이던 페이즈가 이 플레이어를 기다리고 있으면 넘긴다.
         if (CurrentTurnPlayerId == player.Id)
             NextTurn();
@@ -316,6 +319,7 @@ public sealed partial class Room
 
         _tickManager.Clear(); // 진행 중이던 페이즈 타이머 등 취소
         _phaseTimer = null;
+        _pendingAttack = null;
         _phase = Phase.None;
         _isPlaying = false;
         _alive.Clear();
@@ -356,8 +360,8 @@ public sealed partial class Room
 
         switch (packet)
         {
-            case UseCardMorningRequest req: OnUseCardMorning(player, req); break;
-            case GuardAttackMorningRequest req: OnGuardAttackMorning(player, req); break;
+            case UseCardMorningRequest req: OnUseCardMorning(player, req); break; // logics/Room.Morning.cs
+            case GuardAttackMorningRequest req: OnGuardAttackMorning(player, req); break; // logics/Room.Morning.cs
             case EndTurnRequest: OnEndTurn(player); break;
             case DiscardCardRequest req: OnDiscardCard(player, req); break;
             case UseCardNightRequest req: OnUseCardNight(player, req); break;
@@ -369,145 +373,13 @@ public sealed partial class Room
         }
     }
 
-    private bool _IsOwnCard(InGamePlayer player, BaseCard card)
-    {
-        return player.Cards.Contains(card);
-    }
-
-    private void OnUseCardMorning(Player player, UseCardMorningRequest req)
-    {
-        if (CurrentTurnPlayerId != player.Id)
-            return; // 자기 턴이 아님
-        
-        if (!_gamePlayers.TryGetValue(player.Id, out var gp))
-        {
-            return;
-        }
-
-        foreach (var cardData in req.cardDatas)
-        {
-            if (!_gamePlayers.TryGetValue(cardData.targetPlayerId, out var target))
-            {
-                continue;
-            }
-
-            var card = _cardManager.GetCardById(cardData.cardInstanceId);
-
-            if (!_IsOwnCard(gp, card))
-            {
-                continue;
-            }
-
-            switch (card.CardType)
-            {
-                case CardType.Attack:
-                    if (card is IStat and ITimeBaseStatApplier attackApplier)
-                    {
-                        var handle = _tickManager.Invoke(3, () =>
-                        {
-                            attackApplier.ApplyStat(gp, target, Time.Morning);
-                        });
-                        gp.AttackRemainingQueue.Enqueue(handle);
-
-                        target.Send(new AttackGuardGuideNotification());
-                    }
-
-                    break;
-                
-                case CardType.Defense:
-                    if (card is IDefenseEffect defenseEffect && defenseEffect.CheckEffect(gp))
-                    {
-                        defenseEffect.ApplyEffect(gp);
-                    }
-                    
-                    break;
-                
-                case CardType.Heal:
-                    if (card is IStat and ITimeBaseStatApplier healApplier)
-                    {
-                        healApplier.ApplyStat(gp, target, Time.Morning);
-                    }
-
-                    break;
-                
-                case CardType.Loot:
-                    bool success = false;
-                    if (card is ILootEffect lootEffect && lootEffect.CheckEffect(gp, target, _cardManager))
-                    {
-                        lootEffect.ApplyEffect(gp, target, _cardManager);
-                        success = true;
-                    }
-
-                    if (success)
-                    {
-                        gp.RaiseSteal(target);
-                    }
-
-                    break;
-                
-                case CardType.Distribution:
-                    if (card is IDistributionEffect distributionEffect &&
-                        distributionEffect.CheckEffect(gp, _cardManager))
-                    {
-                        distributionEffect.ApplyEffect(gp, _cardManager);
-                    }
-                    
-                    break;
-            }
-            
-            gp.Cards.Remove(card);
-            
-            gp.RaiseCard(card.InstanceId);
-        }
-        
-        NextTurn();
-
-        // 한 요청에 여러 장(cardDatas)을 쓸 수 있다.
-        // TODO: 공격이면 대상에게 방어 반응 요청 (대상별 대기 중인 공격은 하나)
-    }
-
-    private void OnGuardAttackMorning(Player player, GuardAttackMorningRequest req)
-    {
-        if (!_gamePlayers.TryGetValue(player.Id, out var gp))
-        {
-            return;
-        }
-
-        if (!gp.AttackRemainingQueue.TryDequeue(out var handle))
-        {
-            return;
-        }
-
-        if (!handle.IsPending)
-        {
-            return;
-        }
-
-        if (req.cardInstanceId is null || !req.useDefense)
-        {
-            var callback = handle.Take();
-            handle.Cancel();
-
-            callback?.Invoke();
-
-            return;
-        }
-
-        var card = _cardManager.GetCardById((uint) req.cardInstanceId);
-        gp.Cards.Remove(card);
-        
-        handle.Cancel();
-        
-        // TODO: 퀘스트 이벤트 - 막혀도 공격자 RaiseCardUsed, 피해 시 RaiseDamage, 기절 시 RaiseFaints([기절자]) (logics/Room.Quest.cs)
-    }
-
     private void OnEndTurn(Player player)
     {
         if (CurrentTurnPlayerId != player.Id)
             return; // 자기 턴이 아님
 
-        if (_awaitingDiscard)
-            return; // 이미 버리기를 기다리는 중
+        if (_awaitingDiscard || _pendingAttack != null)
+            return; // 이미 버리기 / 공격 결과를 기다리는 중
         if (_gamePlayers.TryGetValue(player.Id, out var gp) && RequireDiscardIfOverflow(gp))
             return; // 손패 초과 - 버리면 턴이 넘어간다 (logics/Room.Hand.cs)
 

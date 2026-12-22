@@ -1,8 +1,6 @@
-using System.Collections.Concurrent;
 using EdenBackend.Card;
 using EdenBackend.Core.Sockets;
 using EdenBackend.InGame.Quests;
-using EdenBackend.InGame.Utils;
 using EdenBackend.Players;
 
 namespace EdenBackend.InGame;
@@ -27,14 +25,12 @@ public sealed class InGamePlayer
     // -- 게임 데이터
     public int Hp { get; internal set; } = 5;             // 체력의 기본값은 5로 시작
     public int DeathCount { get; internal set; } = 0;     // 죽은 횟수 (다음 라운드 HP 계산에 활용)
-    public int GuardCount { get; internal set; } = 0; // 방어막이 있는가 (최초에는 없음)
+    public int GuardCount { get; internal set; } = 0;     // 막을 수 있는 공격 횟수 (밤 방어용. 매 아침 0 으로 되돌림)
     public bool CanSteal { get; internal set; } = false;  // 약탈 대상인가 (default => false)
     public PlayerJob? Job { get; internal set; }          // 직업 (default => null)
     public readonly List<BaseCard> Cards;                     // 카드 리스트 (default => []) (시작 4장, 사이클마다 2장 드로우, 최대 6장)
     public int Score { get; internal set; } = 0;          // 누적 점수 (메인퀘 / 서브퀘, 라운드 종료 시 적용)
     public IQuest[] Quests { get; private set; } = [];    // 이번 라운드에 진행 중인 퀘스트
-
-    public readonly ConcurrentQueue<InGameTickManager.Handle> AttackRemainingQueue = new();
 
     // -- 이벤트 (퀘스트 등이 구독한다. 발생은 방 액터가 Raise* 로 한다)
     public event Action<CardEventArgs>? OnCard;
@@ -48,12 +44,12 @@ public sealed class InGamePlayer
     public event Action? OnRoundEnd;                      // 라운드 종료 직전 (끝나야 판정되는 퀘스트용)
 
     // -- 데이터 API
-    /// <summary> 최대 Hp를 반환하는 함수 (호출 시 Hp 를 최대 Hp 로 맞춘다) </summary>
+    /// <summary> 최대 Hp를 반환하는 함수 (호출 시 Hp 를 최대 Hp 로 맞춘다). 5 - 기절 횟수, 최소 1 </summary>
     public int MaxHp
     {
         get
         {
-            Hp = 5 - DeathCount;
+            Hp = Math.Max(1, 5 - DeathCount); // 0 이면 기절한 채로 라운드를 시작하게 된다
             return Hp;
         }
     }

@@ -1,0 +1,23 @@
+name: Build
+
+# PR 과 main 이 빌드되는지 확인한다.
+# PR 은 main 과 합친 결과를 빌드하므로, 충돌 없이 합쳐져도 컴파일이 깨지는 경우를 잡는다.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build ConsoleApp1/eden-backend/eden-backend.csproj

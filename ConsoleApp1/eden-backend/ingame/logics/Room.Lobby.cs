@@ -24,7 +24,7 @@ public sealed partial class Room
         BroadcastState();
     }
 
-    private void OnJoin(Player player, MemberProfile profile, string? password)
+    private void OnJoin(Player player, uint joinId, MemberProfile profile, string? password)
     {
         Result result;
         if (Closed) result = Result.RoomNotFound;
@@ -34,14 +34,14 @@ public sealed partial class Room
         else if (_members.Count >= MaxPlayers) result = Result.RoomFull;
         else
         {
-            _members.Add(new Member(player, profile));
+            _members.Add(new Member(player, joinId, profile));
             player.Send(new JoinRoomResponse { result = Result.Ok, roomId = Id });
             BroadcastState();
             return;
         }
 
         // OutGame 이 미리 걸어 둔 방 소속(player.Room)을 해제하도록 알린 뒤 응답한다.
-        _outGame.Post(new OutGameEvent.JoinRejected(player, this));
+        _outGame.Post(new OutGameEvent.JoinRejected(player, joinId));
         player.Send(new JoinRoomResponse { result = result, roomId = Id });
     }
 
@@ -177,7 +177,7 @@ public sealed partial class Room
         else
         {
             RemoveMember(target);
-            _outGame.Post(new OutGameEvent.MemberRemoved(target.Player, this));
+            _outGame.Post(new OutGameEvent.MemberRemoved(target.Player, target.JoinId));
             target.Player.Send(new KickedNotification { roomId = Id });
             player.Send(new KickResponse { result = Result.Ok });
             BroadcastState();

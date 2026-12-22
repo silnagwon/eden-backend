@@ -41,9 +41,10 @@ public sealed partial class Room : Actor<RoomEvent>
     public bool HasPassword => _password != null;
 
     // ---- 방 액터 전용 ----
-    private sealed class Member(Player player, MemberProfile profile)
+    private sealed class Member(Player player, uint joinId, MemberProfile profile)
     {
         public Player Player { get; } = player;
+        public uint JoinId { get; } = joinId; // 이 멤버로 들어온 참가의 번호 (Player.JoinId 사본)
         public MemberProfile Profile { get; set; } = profile;
         public bool IsReady { get; set; }
     }
@@ -66,7 +67,7 @@ public sealed partial class Room : Actor<RoomEvent>
     /// OutGame 스레드에서 생성된다. 생성자에서 쓴 값은 첫 Post 이후 액터에서 보인다. (큐가 happens-before 보장)
     /// </summary>
     internal Room(uint id, string name, uint maxPlayers, SpecialRole specialRole, string? password,
-        Player owner, MemberProfile ownerProfile, OutGameWorld outGame)
+        Player owner, uint ownerJoinId, MemberProfile ownerProfile, OutGameWorld outGame)
     {
         Id = id;
         Name = name;
@@ -79,7 +80,7 @@ public sealed partial class Room : Actor<RoomEvent>
         _outGame = outGame;
 
         _owner = owner;
-        _members.Add(new Member(owner, ownerProfile));
+        _members.Add(new Member(owner, ownerJoinId, ownerProfile));
     }
 
     /// <summary>
@@ -104,7 +105,7 @@ public sealed partial class Room : Actor<RoomEvent>
                 break;
 
             case RoomEvent.Join e:
-                OnJoin(e.Player, e.Profile, e.Password);
+                OnJoin(e.Player, e.JoinId, e.Profile, e.Password);
                 break;
 
             case RoomEvent.Leave e:

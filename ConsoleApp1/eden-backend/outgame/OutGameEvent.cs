@@ -23,11 +23,11 @@ public abstract record OutGameEvent
 
     // ---- 방 액터 → OutGame ----
 
-    /// <summary>참가 거절. OutGame 이 미리 걸어 둔 player.Room 을 해제한다.</summary>
-    public sealed record JoinRejected(Player Player, Room Room) : OutGameEvent;
+    /// <summary>참가 거절. JoinId 가 지금 참가와 같으면, OutGame 이 미리 걸어 둔 player.Room 을 해제한다.</summary>
+    public sealed record JoinRejected(Player Player, uint JoinId) : OutGameEvent;
 
-    /// <summary>방이 멤버를 내보냄 (강퇴). player.Room 을 해제한다.</summary>
-    public sealed record MemberRemoved(Player Player, Room Room) : OutGameEvent;
+    /// <summary>방이 멤버를 내보냄 (강퇴). JoinId 가 지금 참가와 같으면 player.Room 을 해제한다.</summary>
+    public sealed record MemberRemoved(Player Player, uint JoinId) : OutGameEvent;
 
     /// <summary>방 목록에 보여 줄 요약이 바뀜.</summary>
     public sealed record RoomSummaryChanged(Room Room, RoomSummary Summary) : OutGameEvent;

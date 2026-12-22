@@ -55,7 +55,7 @@ internal interface IUseCardRequest : IPacket
 public partial class CardData
 {
     public required uint cardInstanceId { get; set; }
-    public required uint? targetPlayerId { get; set; }
+    public required uint targetPlayerId { get; set; }
 
     // [MemoryPackOnDeserialized]
     // private void Validate() {}

@@ -9,9 +9,12 @@ namespace EdenBackend.Core.Sockets;
 ///
 ///   [IOCP 스레드들]  accept / 수신 / 역직렬화 → PacketQueue.Enqueue
 ///   [SocketManager 스레드]  PacketQueue 에서 꺼내서 → INetEventHandler (각 로직 큐로 넘기는 지점)
+///   [스레드풀, 1초마다]  하트비트가 끊긴 세션을 찾아 Close
 /// </summary>
 public sealed class SocketManager : IDisposable
 {
+    private static readonly TimeSpan HeartbeatCheckInterval = TimeSpan.FromSeconds(1);
+
     private readonly ServerOptions _options;
     private readonly PacketRegistry _registry;
     private readonly INetEventHandler _handler;
@@ -28,6 +31,12 @@ public sealed class SocketManager : IDisposable
     {
         if (options.MaxPacketSize is < PacketHeader.Size or > ushort.MaxValue)
             throw new ArgumentOutOfRangeException(nameof(options), $"MaxPacketSize must be {PacketHeader.Size}..65535");
+
+        if (options.HeartbeatTimeout <= TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(options), "HeartbeatTimeout must be positive");
+        if (options.MaxRequestsPerSecond <= 0 || options.RequestBurst <= 0 || options.RequestFloodLimit < options.RequestBurst)
+            throw new ArgumentOutOfRangeException(nameof(options),
+                "MaxRequestsPerSecond and RequestBurst must be positive, and RequestFloodLimit must be >= RequestBurst");
 
         _options = options;
         _registry = registry;
@@ -60,6 +69,7 @@ public sealed class SocketManager : IDisposable
         _consumerThread.Start();
 
         _acceptTask = AcceptLoopAsync(_cts.Token);
+        _ = HeartbeatLoopAsync(_cts.Token);
 
         Console.WriteLine($"[SocketManager] listening on :{_options.Port} (max {_options.MaxSessions} sessions)");
     }
@@ -88,7 +98,17 @@ public sealed class SocketManager : IDisposable
                 continue;
             }
 
-            client.NoDelay = _options.NoDelay;
+            try
+            {
+                ConfigureClient(client);
+            }
+            catch (SocketException ex)
+            {
+                // accept 직후 이미 끊긴 소켓. 여기서 예외가 새면 accept 루프가 멈춘다.
+                Console.WriteLine($"[SocketManager] socket option error: {ex.SocketErrorCode}");
+                client.Dispose();
+                continue;
+            }
 
             var session = new Session(Interlocked.Increment(ref _nextSessionId), client,
                 _options, _registry, _queue, OnSessionClosed);
@@ -96,6 +116,41 @@ public sealed class SocketManager : IDisposable
 
             // RunAsync 는 내부에서 모든 예외를 처리하므로 관찰하지 않아도 된다.
             _ = session.RunAsync();
+        }
+    }
+
+    private void ConfigureClient(Socket client)
+    {
+        client.NoDelay = _options.NoDelay;
+        client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+        client.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, _options.KeepAliveTime);
+        client.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, _options.KeepAliveInterval);
+        client.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount, _options.KeepAliveRetryCount);
+    }
+
+    /// <summary>
+    /// 하트비트가 끊긴 세션을 닫는다. 이후 정리는 일반 접속 종료와 같다. (Disconnected → 방 퇴장)
+    /// </summary>
+    private async Task HeartbeatLoopAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(HeartbeatCheckInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            {
+                long now = Environment.TickCount64;
+                foreach (var (_, session) in _sessions) // Values 는 매번 전체를 복사하므로 직접 순회한다
+                {
+                    if (!session.IsConnected || !session.IsHeartbeatExpired(now))
+                        continue;
+
+                    Console.WriteLine($"[SocketManager] session {session.Id} heartbeat timeout");
+                    session.Close("heartbeat timeout");
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
         }
     }
 

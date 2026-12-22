@@ -23,6 +23,7 @@ public enum RequestIds : ushort
     SetNickname = 1008,
     Ready = 1009,
     Kick = 1010,
+    Heartbeat = 1011,
 
     // Ingame
     UseCardMorning = 1101,
@@ -49,6 +50,7 @@ public enum ResponseIds : ushort
     SetNickname = 2008,
     Ready = 2009,
     Kick = 2010,
+    Heartbeat = 2011,
 
     // Outgame - 알림
     RoomState = 3001,

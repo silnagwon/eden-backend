@@ -43,6 +43,7 @@ public sealed class PacketRegistry
             .Register<SetNicknameRequest>(Out, (ushort)RequestIds.SetNickname)
             .Register<ReadyRequest>(Out, (ushort)RequestIds.Ready)
             .Register<KickRequest>(Out, (ushort)RequestIds.Kick)
+            .Register<HeartbeatRequest>(Out, (ushort)RequestIds.Heartbeat)
 
             .Register<UseCardMorningRequest>(In, (ushort)RequestIds.UseCardMorning)
             .Register<GuardAttackMorningRequest>(In, (ushort)RequestIds.GuardAttackMorning)
@@ -65,6 +66,7 @@ public sealed class PacketRegistry
             .Register<SetNicknameResponse>(Out, (ushort)ResponseIds.SetNickname)
             .Register<ReadyResponse>(Out, (ushort)ResponseIds.Ready)
             .Register<KickResponse>(Out, (ushort)ResponseIds.Kick)
+            .Register<HeartbeatResponse>(Out, (ushort)ResponseIds.Heartbeat)
 
             .Register<RoomStateNotification>(Out, (ushort)ResponseIds.RoomState)
             .Register<KickedNotification>(Out, (ushort)ResponseIds.Kicked)

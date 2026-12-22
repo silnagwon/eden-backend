@@ -7,10 +7,12 @@ using EdenBackend.Players;
 namespace EdenBackend.InGame;
 
 /// <summary>
-/// 밤 카드 제출과 결과 처리. 모두 방 액터에서 실행된다.
+/// 밤 카드 제출, 경찰 조사, 결과 처리. 모두 방 액터에서 실행된다.
 ///
 ///   제출   : 한 사람당 카드 1장. 제출한 카드는 바로 손패에서 빠지고 효과는 밤이 끝날 때 적용된다.
 ///            잘못된 제출은 무시하며 제출로 치지 않는다. (다시 낼 수 있음)
+///   조사   : 경찰은 카드를 내는 대신 손패 1장을 버리고 1명을 조사할 수 있다. 둘 중 하나만 가능하다.
+///            결과(마피아 여부)는 본인에게만 바로 알린다.
 ///   처리   : EndNight 가 ResolveNight 를 호출한다. 동시에 낸 것으로 보고 아래 순서로 적용한다.
 ///            방어 → 약탈 → 보급 → 회복 → 공격 → 기절
 ///            (같은 밤에 기절해도 낸 카드는 적용된다. 같은 종류끼리는 제출한 순서,
@@ -44,6 +46,35 @@ public sealed partial class Room
         _nightSubmitted.Add(player.Id);
         SendHand(gp);
         gp.RaiseNightSubmit(1);
+
+        EndNightIfAllSubmitted();
+    }
+
+    /// <summary>
+    /// 경찰 조사. 밤 카드 제출을 대신하므로 조사한 밤에는 카드를 낼 수 없고, 카드를 냈으면 조사할 수 없다.
+    /// 대상은 서 있는 다른 플레이어. 잘못된 요청은 무시하며 카드도 잃지 않는다. (다시 시도할 수 있음)
+    /// </summary>
+    private void OnUsePoliceActive(Player player, UsePoliceActiveRequest req)
+    {
+        if (_phase != Phase.Night || _nightSubmitted.Contains(player.Id))
+            return; // 밤이 아니거나 이미 제출 / 조사함
+        if (!_gamePlayers.TryGetValue(player.Id, out var gp) || !gp.CanDo() || gp.Job != PlayerJob.POLICE)
+            return; // 기절했거나 경찰이 아님
+
+        if (gp.Cards.Find(c => c.InstanceId == req.discardCardInstanceId) is not { } card)
+            return; // 가지고 있지 않은 카드
+        if (!_gamePlayers.TryGetValue(req.targetPlayerId, out var target) || target == gp || !target.CanDo())
+            return; // 잘못된 대상
+
+        gp.Cards.Remove(card); // 버리는 것이라 카드 효과도, 카드 사용 이벤트도 없다
+        _nightSubmitted.Add(player.Id);
+        SendHand(gp);
+        gp.Send(new PoliceResultNotification
+        {
+            targetPlayerId = target.Id,
+            isMafia = target.Job == PlayerJob.MAFIA,
+        });
+        gp.RaiseNightSubmit(0); // 카드를 제출한 것이 아니므로 밤 미제출 퀘스트를 깨지 않는다
 
         EndNightIfAllSubmitted();
     }

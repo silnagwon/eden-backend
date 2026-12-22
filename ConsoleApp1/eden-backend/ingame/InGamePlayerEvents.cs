@@ -24,7 +24,7 @@ public readonly record struct DamageEventArgs(InGamePlayer? Attacker, int Amount
 /// </summary>
 public readonly record struct FaintEventArgs(bool IsFirstInRound);
 
-/// <summary>밤에 카드를 제출함. 카드를 내지 않음(UseNoCardNight)은 CardCount = 0.</summary>
+/// <summary>밤에 카드를 제출함. 카드를 내지 않음(UseNoCardNight)과 경찰 조사는 CardCount = 0.</summary>
 public readonly record struct NightSubmitEventArgs(int CardCount);
 
 /// <summary>채팅을 보냄.</summary>

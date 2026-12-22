@@ -48,7 +48,7 @@ public sealed partial class Room
     private readonly List<uint> _seatOrder = new(); // 게임 시작 시 멤버 순서 (자리)
     private readonly List<uint> _turnOrder = new(); // 이번 아침 턴 순서
     private int _turnIndex;
-    private readonly HashSet<uint> _nightSubmitted = new(); // 이번 밤에 제출(카드 / 미제출 선언)한 플레이어
+    private readonly HashSet<uint> _nightSubmitted = new(); // 이번 밤에 행동을 마친(카드 제출 / 미제출 선언 / 경찰 조사) 플레이어
 
     // 카드 생성기·인스턴스 ID 는 방마다 따로 둔다. 방이 생성될 때 새로 만들어진다.
     private readonly CardManager _cardManager = new();
@@ -360,7 +360,7 @@ public sealed partial class Room
             case DiscardCardRequest req: OnDiscardCard(player, req); break;
             case UseCardNightRequest req: OnUseCardNight(player, req); break; // logics/Room.Night.cs
             case UseNoCardNightRequest: OnUseNoCardNight(player); break;
-            case UsePoliceActiveRequest req: OnUsePoliceActive(player, req); break;
+            case UsePoliceActiveRequest req: OnUsePoliceActive(player, req); break; // logics/Room.Night.cs
             default:
                 Console.WriteLine($"[Room {Id}] ignored {packet.GetType().Name} from {player}");
                 break;
@@ -409,11 +409,6 @@ public sealed partial class Room
             gp.RaiseNightSubmit(0);
 
         EndNightIfAllSubmitted();
-    }
-
-    private void OnUsePoliceActive(Player player, UsePoliceActiveRequest req)
-    {
-        // TODO: 경찰 직업 확인, 밤 페이즈 확인, 소모 카드 확인, 조사 결과 전송
     }
 
     private void OnSynchronizeState(Player player, SynchronizeStateRequest req)

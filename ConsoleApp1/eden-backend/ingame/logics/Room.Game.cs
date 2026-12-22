@@ -408,8 +408,8 @@ public sealed partial class Room
                             attackApplier.ApplyStat(gp, target, Time.Morning);
                         });
                         gp.AttackRemainingQueue.Enqueue(handle);
-                        
-                        
+
+                        target.Send(new AttackGuardGuideNotification());
                     }
 
                     break;

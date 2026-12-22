@@ -37,11 +37,12 @@ public partial class CreateRoomRequest : IPacket
             throw new InvalidDataException("the specialRole cannot be null.");
         }
         
-        var countSum = specialRole.doctorCount + specialRole.mafiaCount + specialRole.policeCount;
+        // uint 끼리 더하면 합이 넘쳐 작은 값으로 통과할 수 있으므로 ulong 으로 더한다.
+        ulong countSum = (ulong)specialRole.doctorCount + specialRole.mafiaCount + specialRole.policeCount;
         // 이 부분은 명확히 정해지지 않았기에 임시로 정하였습니다.
         if (countSum > maxPlayers)
         {
-            throw new InvalidDataException("the maxPlayers cannot be more than maxPlayers.");
+            throw new InvalidDataException("the sum of specialRole counts cannot be more than maxPlayers.");
         }
     }
 }

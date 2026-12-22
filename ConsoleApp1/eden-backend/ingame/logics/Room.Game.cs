@@ -41,7 +41,7 @@ public sealed partial class Room
     private int _day;   // 0:1일차 낮, 1:1일차 밤, 2:2일차 낮, 3:2일차 밤 . . .
     private int _round;        // 현재 라운드 (1부터)
     private int _cycle;        // 라운드 안의 아침-밤 사이클 (1 ~ CyclesPerRound)
-    private int _morningCount; // 게임 전체에서 지난 아침 수 (턴 시작 자리 회전용)
+    private int _startSeat;    // 다음 아침에 첫 턴을 받을 자리 (_seatOrder 인덱스). 게임 시작 시 무작위, 이후 아침마다 한 칸씩 회전
     private Phase _phase;
     private InGameTickManager.Handle? _phaseTimer; // 현재 페이즈/턴 제한 시간. 일찍 끝나면 취소한다.
 
@@ -57,7 +57,6 @@ public sealed partial class Room
     {
         _day = -1; // 첫 StartMorning 에서 0 (1일차 낮)
         _round = 0;
-        _morningCount = 0;
         _isPlaying = true;
         _alive.Clear();
         _seatOrder.Clear();
@@ -68,6 +67,7 @@ public sealed partial class Room
             _seatOrder.Add(member.Player.Id);
             _gamePlayers[member.Player.Id] = new InGamePlayer(member.Player);
         }
+        _startSeat = Random.Shared.Next(_seatOrder.Count); // 자리는 입장 순서라, 0 으로 두면 항상 방장이 첫 턴이 된다
 
         Broadcast(new GameStartedNotification
         {
@@ -164,11 +164,11 @@ public sealed partial class Room
         int seats = _seatOrder.Count;
         for (int i = 0; i < seats; i++)
         {
-            uint id = _seatOrder[(_morningCount + i) % seats];
+            uint id = _seatOrder[(_startSeat + i) % seats];
             if (_alive.Contains(id))
                 _turnOrder.Add(id);
         }
-        _morningCount++;
+        _startSeat = (_startSeat + 1) % seats;
         _turnIndex = -1;
 
         Broadcast(new MorningStartedNotification

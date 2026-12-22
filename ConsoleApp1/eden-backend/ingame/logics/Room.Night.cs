@@ -13,7 +13,8 @@ namespace EdenBackend.InGame;
 ///            잘못된 제출은 무시하며 제출로 치지 않는다. (다시 낼 수 있음)
 ///   처리   : EndNight 가 ResolveNight 를 호출한다. 동시에 낸 것으로 보고 아래 순서로 적용한다.
 ///            방어 → 약탈 → 보급 → 회복 → 공격 → 기절
-///            (같은 밤에 기절해도 낸 카드는 적용된다. 같은 종류끼리는 제출한 순서)
+///            (같은 밤에 기절해도 낸 카드는 적용된다. 같은 종류끼리는 제출한 순서,
+///             단 공격은 마피아가 먼저라 방어가 마피아의 공격부터 막는다)
 ///   공개   : 효과와 대상만 전원에게 알린다. 낸 사람은 알리지 않는다.
 ///
 /// 처리 전에 게임에서 나간 사람이 낸 카드는 버린다. 대상이 나갔으면 효과 없이 사용한 것으로만 센다.
@@ -115,7 +116,8 @@ public sealed partial class Room
                 savedByDoctor.Add(target);
         }
 
-        foreach (var s in submissions)
+        // 방어는 첫 공격만 막으므로, 마피아의 공격을 먼저 처리해 우선으로 막게 한다. (정렬은 제출 순서를 유지한다)
+        foreach (var s in submissions.OrderBy(s => s.User.Job == PlayerJob.MAFIA ? 0 : 1))
         {
             if (s.Card.CardType == CardType.Attack && s.Target is { } target && IsInGame(target))
                 effects.Add(ApplyNightAttack(s.User, s.Card, target, savedByDoctor.Contains(target)));

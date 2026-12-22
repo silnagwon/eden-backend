@@ -154,9 +154,6 @@ public sealed partial class Room
                 effects.Add(ApplyNightAttack(s.User, s.Card, target, savedByDoctor.Contains(target)));
         }
 
-        foreach (var gp in _gamePlayers.Values)
-            gp.IsGuarded = false; // 쓰이지 않은 방어도 그 밤에만 유효하다
-
         var fainted = standing.Where(gp => !gp.CanDo()).ToArray();
         foreach (var gp in fainted)
             gp.DeathCount++; // 다음 라운드 최대 체력이 줄어든다
@@ -183,7 +180,7 @@ public sealed partial class Room
 
     private static NightEffect ApplyNightAttack(InGamePlayer user, BaseCard card, InGamePlayer target, bool savedByDoctor)
     {
-        bool guarded = target.IsGuarded;
+        bool guarded = target.GuardCount > 0;
         int before = target.Hp;
         ((ITimeBaseStatApplier)card).ApplyStat(user, target, Time.Night); // 방어가 있으면 소모하고 막힌다
         if (guarded)

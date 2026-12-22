@@ -91,6 +91,7 @@ public sealed partial class Room
         // 체력 회복: 라운드마다 최대 체력(5 - 기절 횟수, 최소 1)으로 되돌린다. 안 하면 지난 라운드 기절자가 계속 턴을 건너뛴다.
         foreach (var gp in _gamePlayers.Values)
             gp.Hp = gp.MaxHp;
+        Broadcast(new RoundStartedNotification { round = (uint)_round, hps = MakeHps() });
         DealRoundHands(); // logics/Room.Hand.cs (손패를 비우고 시작 장수 지급)
 
         AssignRoundJobs();
@@ -98,6 +99,10 @@ public sealed partial class Room
 
         StartMorning(); // 사이클은 아침 → 밤
     }
+
+    /// <summary>알림에 담을 전원의 현재 체력.</summary>
+    private PlayerHp[] MakeHps() =>
+        _gamePlayers.Values.Select(gp => new PlayerHp { playerId = gp.Id, hp = (uint)gp.Hp }).ToArray();
 
     /// <summary>라운드마다 직업을 새로 배정하고 본인에게만 알린다. 마피아에게는 마피아 동료도 알린다.</summary>
     private void AssignRoundJobs()

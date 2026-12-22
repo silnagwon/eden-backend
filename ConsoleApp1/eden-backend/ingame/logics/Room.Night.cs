@@ -170,7 +170,7 @@ public sealed partial class Room
             // 처리(제출) 순서로 낸 사람을 짐작할 수 없도록 정렬한다
             effects = effects.OrderBy(e => e.type).ThenBy(e => e.targetPlayerId).ThenBy(e => e.amount).ToArray(),
             faintedPlayerIds = fainted.Select(gp => gp.Id).ToArray(),
-            hps = _gamePlayers.Values.Select(gp => new PlayerHp { playerId = gp.Id, hp = (uint)gp.Hp }).ToArray(),
+            hps = MakeHps(), // logics/Room.Game.cs
         });
 
         // 퀘스트 달성 알림이 밤 결과보다 먼저 가지 않도록 마지막에 발생시킨다.

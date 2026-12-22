@@ -44,12 +44,12 @@ public sealed class InGamePlayer
     public event Action? OnRoundEnd;                      // 라운드 종료 직전 (끝나야 판정되는 퀘스트용)
 
     // -- 데이터 API
-    /// <summary> 최대 Hp를 반환하는 함수 (호출 시 Hp 를 최대 Hp 로 맞춘다) </summary>
+    /// <summary> 최대 Hp를 반환하는 함수 (호출 시 Hp 를 최대 Hp 로 맞춘다). 5 - 기절 횟수, 최소 1 </summary>
     public int MaxHp
     {
         get
         {
-            Hp = 5 - DeathCount;
+            Hp = Math.Max(1, 5 - DeathCount); // 0 이면 기절한 채로 라운드를 시작하게 된다
             return Hp;
         }
     }

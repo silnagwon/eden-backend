@@ -41,6 +41,12 @@ public sealed class AttackCard() : BaseCard(CardId.AttackCard), IStat, ITimeBase
     /// </summary>
     private void MafiaApplyStat(InGamePlayer target)
     {
+        if (target.IsGuarded)
+        {
+            target.IsGuarded = false; // 마피아의 공격도 방어로 막힌다
+            return;
+        }
+
         target.Hp = 0;
     }
 

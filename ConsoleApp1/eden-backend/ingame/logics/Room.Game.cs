@@ -48,7 +48,7 @@ public sealed partial class Room
     private readonly List<uint> _seatOrder = new(); // 게임 시작 시 멤버 순서 (자리)
     private readonly List<uint> _turnOrder = new(); // 이번 아침 턴 순서
     private int _turnIndex;
-    private readonly HashSet<uint> _nightSubmitted = new(); // 이번 밤에 제출(카드 / 미제출 선언)한 플레이어
+    private readonly HashSet<uint> _nightSubmitted = new(); // 이번 밤에 행동을 마친(카드 제출 / 미제출 선언 / 경찰 조사) 플레이어
 
     // 카드 생성기·인스턴스 ID 는 방마다 따로 둔다. 방이 생성될 때 새로 만들어진다.
     private readonly CardManager _cardManager = new();
@@ -88,9 +88,10 @@ public sealed partial class Room
         _round++;
         _cycle = 0;
 
-        // 체력 회복: 라운드마다 최대 체력(5 - 기절 횟수)으로 되돌린다. 안 하면 지난 라운드 기절자가 계속 턴을 건너뛴다.
+        // 체력 회복: 라운드마다 최대 체력(5 - 기절 횟수, 최소 1)으로 되돌린다. 안 하면 지난 라운드 기절자가 계속 턴을 건너뛴다.
         foreach (var gp in _gamePlayers.Values)
             gp.Hp = gp.MaxHp;
+        Broadcast(new RoundStartedNotification { round = (uint)_round, hps = MakeHps() });
         DealRoundHands(); // logics/Room.Hand.cs (손패를 비우고 시작 장수 지급)
 
         AssignRoundJobs();
@@ -98,6 +99,10 @@ public sealed partial class Room
 
         StartMorning(); // 사이클은 아침 → 밤
     }
+
+    /// <summary>알림에 담을 전원의 현재 체력.</summary>
+    private PlayerHp[] MakeHps() =>
+        _gamePlayers.Values.Select(gp => new PlayerHp { playerId = gp.Id, hp = (uint)gp.Hp }).ToArray();
 
     /// <summary>라운드마다 직업을 새로 배정하고 본인에게만 알린다. 마피아에게는 마피아 동료도 알린다.</summary>
     private void AssignRoundJobs()
@@ -123,6 +128,7 @@ public sealed partial class Room
         _day++;
         _phase = Phase.Night;
         _nightSubmitted.Clear();
+        _nightSubmissions.Clear();
 
         Broadcast(new NightStartedNotification
         {
@@ -141,8 +147,7 @@ public sealed partial class Room
 
         CancelPhaseTimer();
 
-        // TODO: 밤 결과 처리 - 제출된 카드 동시 처리, 기절 판정 (기절자는 한 번에 처리 → 서브퀘 "가장 먼저 기절" 공동 달성)
-        //       퀘스트 이벤트: 카드마다 RaiseCardUsed, 약탈 성공 RaiseSteal, 피해 RaiseDamage, 기절자 묶음 RaiseFaints (logics/Room.Quest.cs)
+        ResolveNight(); // logics/Room.Night.cs (제출된 카드 동시 처리, 기절 판정, 결과 공개)
 
         _phase = Phase.None;
 
@@ -358,9 +363,9 @@ public sealed partial class Room
             case GuardAttackMorningRequest req: OnGuardAttackMorning(player, req); break;
             case EndTurnRequest: OnEndTurn(player); break;
             case DiscardCardRequest req: OnDiscardCard(player, req); break;
-            case UseCardNightRequest req: OnUseCardNight(player, req); break;
+            case UseCardNightRequest req: OnUseCardNight(player, req); break; // logics/Room.Night.cs
             case UseNoCardNightRequest: OnUseNoCardNight(player); break;
-            case UsePoliceActiveRequest req: OnUsePoliceActive(player, req); break;
+            case UsePoliceActiveRequest req: OnUsePoliceActive(player, req); break; // logics/Room.Night.cs
             default:
                 Console.WriteLine($"[Room {Id}] ignored {packet.GetType().Name} from {player}");
                 break;
@@ -400,18 +405,6 @@ public sealed partial class Room
         NextTurn();
     }
 
-    private void OnUseCardNight(Player player, UseCardNightRequest req)
-    {
-        if (_phase != Phase.Night || !_nightSubmitted.Add(player.Id))
-            return; // 밤이 아니거나 이미 제출함
-
-        // TODO: cardDatas 카드 소유 확인, 제출 카드 기록 (결과는 EndNight 에서 동시 처리)
-        if (_gamePlayers.TryGetValue(player.Id, out var gp))
-            gp.RaiseNightSubmit(req.cardDatas.Length);
-
-        EndNightIfAllSubmitted();
-    }
-
     private void OnUseNoCardNight(Player player)
     {
         if (_phase != Phase.Night || !_nightSubmitted.Add(player.Id))
@@ -421,11 +414,6 @@ public sealed partial class Room
             gp.RaiseNightSubmit(0);
 
         EndNightIfAllSubmitted();
-    }
-
-    private void OnUsePoliceActive(Player player, UsePoliceActiveRequest req)
-    {
-        // TODO: 경찰 직업 확인, 밤 페이즈 확인, 소모 카드 확인, 조사 결과 전송
     }
 
     private void OnSynchronizeState(Player player, SynchronizeStateRequest req)

@@ -62,7 +62,10 @@ public enum ResponseIds : ushort
     DiscardRequired = 3110,
 
     // Ingame - 진행 알림 (logics/Room.Game.cs)
+    RoundStarted = 3122,
     NightStarted = 3111,
+    NightResult = 3120, // logics/Room.Night.cs
+    PoliceResult = 3121, // logics/Room.Night.cs
     MorningStarted = 3112,
     TurnStarted = 3113,
 

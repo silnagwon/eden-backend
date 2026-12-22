@@ -12,8 +12,8 @@ public interface ICustomEffect
 
 public interface IDefenseEffect
 {
-    public void ApplyEffect(InGamePlayer player, InGameTickManager manager);
-    public bool CheckEffect(InGamePlayer player, InGameTickManager manager);
+    public void ApplyEffect(InGamePlayer player);
+    public bool CheckEffect(InGamePlayer player);
 }
 
 public interface ILootEffect

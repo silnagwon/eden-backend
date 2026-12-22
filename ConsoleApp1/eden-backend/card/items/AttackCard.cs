@@ -10,19 +10,25 @@ public sealed class AttackCard() : BaseCard(CardId.AttackCard), IStat, ITimeBase
 
     public void ApplyStat(InGamePlayer owner, InGamePlayer target, Time time)
     {
+        if (target.GuardCount > 0)
+        {
+            target.GuardCount--;
+            return;
+        }
+        
         if (time == Time.Morning)
         {
             DefaultApplyStat(target);
             return;
         }
-
+        
         switch (owner.Job)
         {
             case PlayerJob.MAFIA:
                 MafiaApplyStat(target);
                 break;
             default:
-                NightApplyStat(target);
+                DefaultApplyStat(target);
                 break;
         }
     }
@@ -42,16 +48,5 @@ public sealed class AttackCard() : BaseCard(CardId.AttackCard), IStat, ITimeBase
     private void MafiaApplyStat(InGamePlayer target)
     {
         target.Hp = 0;
-    }
-
-    private void NightApplyStat(InGamePlayer target)
-    {
-        if (target.IsGuarded)
-        {
-            target.IsGuarded = false; // 방어는 공격 1회만 막는다
-            return;
-        }
-
-        DefaultApplyStat(target);
     }
 }

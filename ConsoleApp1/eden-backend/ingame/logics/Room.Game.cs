@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using EdenBackend.Card;
 using EdenBackend.Card.Interfaces;
 using EdenBackend.InGame.Utils;
@@ -368,6 +369,11 @@ public sealed partial class Room
         }
     }
 
+    private bool _IsOwnCard(InGamePlayer player, BaseCard card)
+    {
+        return player.Cards.Contains(card);
+    }
+
     private void OnUseCardMorning(Player player, UseCardMorningRequest req)
     {
         if (CurrentTurnPlayerId != player.Id)
@@ -387,7 +393,7 @@ public sealed partial class Room
 
             var card = _cardManager.GetCardById(cardData.cardInstanceId);
 
-            if (!gp.Cards.Contains(card))
+            if (!_IsOwnCard(gp, card))
             {
                 continue;
             }
@@ -397,7 +403,13 @@ public sealed partial class Room
                 case CardType.Attack:
                     if (card is IStat and ITimeBaseStatApplier attackApplier)
                     {
-                        attackApplier.ApplyStat(gp, target, Time.Morning);
+                        var handle = _tickManager.Invoke(3, () =>
+                        {
+                            attackApplier.ApplyStat(gp, target, Time.Morning);
+                        });
+                        gp.AttackRemainingQueue.Enqueue(handle);
+                        
+                        
                     }
 
                     break;
@@ -419,9 +431,16 @@ public sealed partial class Room
                     break;
                 
                 case CardType.Loot:
+                    bool success = false;
                     if (card is ILootEffect lootEffect && lootEffect.CheckEffect(gp, target, _cardManager))
                     {
                         lootEffect.ApplyEffect(gp, target, _cardManager);
+                        success = true;
+                    }
+
+                    if (success)
+                    {
+                        gp.RaiseSteal(target);
                     }
 
                     break;
@@ -437,20 +456,48 @@ public sealed partial class Room
             }
             
             gp.Cards.Remove(card);
+            
+            gp.RaiseCard(card.InstanceId);
         }
         
         NextTurn();
 
         // 한 요청에 여러 장(cardDatas)을 쓸 수 있다.
-        // TODO: cardDatas 각각 카드 소유 확인, 카드 종류별 대상 검증
-        //       (공격/회복(자신 포함)/약탈: 대상 필요, 방어/보급: 불필요)
         // TODO: 공격이면 대상에게 방어 반응 요청 (대상별 대기 중인 공격은 하나)
-        // TODO: 퀘스트 이벤트 - 카드마다 RaiseCardUsed(막힌 공격 포함), 약탈로 카드를 가져왔으면 RaiseSteal (logics/Room.Quest.cs)
     }
 
     private void OnGuardAttackMorning(Player player, GuardAttackMorningRequest req)
     {
-        // TODO: player 에게 대기 중인 공격이 있는지 확인, 방어 카드 소유 확인, 피해 계산
+        if (!_gamePlayers.TryGetValue(player.Id, out var gp))
+        {
+            return;
+        }
+
+        if (!gp.AttackRemainingQueue.TryDequeue(out var handle))
+        {
+            return;
+        }
+
+        if (!handle.IsPending)
+        {
+            return;
+        }
+
+        if (req.cardInstanceId is null || !req.useDefense)
+        {
+            var callback = handle.Take();
+            handle.Cancel();
+
+            callback?.Invoke();
+
+            return;
+        }
+
+        var card = _cardManager.GetCardById((uint) req.cardInstanceId);
+        gp.Cards.Remove(card);
+        
+        handle.Cancel();
+        
         // TODO: 퀘스트 이벤트 - 막혀도 공격자 RaiseCardUsed, 피해 시 RaiseDamage, 기절 시 RaiseFaints([기절자]) (logics/Room.Quest.cs)
     }
 

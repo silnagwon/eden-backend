@@ -137,7 +137,7 @@ public sealed partial class OutGameWorld
         }
 
         var room = new Room(++_nextRoomId, name, req.maxPlayers, req.specialRole, password,
-            owner: player, ProfileOf(player), this);
+            owner: player, ++player.JoinId, ProfileOf(player), this);
 
         // 첫 Post 전이라 아직 액터가 돌지 않으므로 여기서 요약을 만들어도 안전하다.
         _rooms.Add(room.Id, new RoomEntry(room, room.ToSummary()));
@@ -177,7 +177,7 @@ public sealed partial class OutGameWorld
         else
         {
             player.Room = entry.Room;
-            entry.Room.Post(new RoomEvent.Join(player, ProfileOf(player), req.password));
+            entry.Room.Post(new RoomEvent.Join(player, ++player.JoinId, ProfileOf(player), req.password));
             return;
         }
 
@@ -201,10 +201,10 @@ public sealed partial class OutGameWorld
     // 방 액터 → OutGame
     // ------------------------------------------------------------------
 
-    private static void OnLeftRoom(Player player, Room room)
+    private static void OnLeftRoom(Player player, uint joinId)
     {
-        // 그 사이 다른 방에 들어갔을 수 있으므로 같은 방일 때만 해제
-        if (player.Room == room)
+        // 그 사이 나갔다가 다른 방이나 같은 방에 다시 들어갔을 수 있으므로, 같은 참가일 때만 해제
+        if (player.JoinId == joinId)
             player.Room = null;
     }
 
@@ -216,8 +216,10 @@ public sealed partial class OutGameWorld
 
     private void OnRoomClosed(Room room, IReadOnlyList<Player> members)
     {
+        // 닫힌 방은 이후 참가를 모두 거절하므로, 몇 번째 참가인지와 관계없이 같은 방이면 해제해도 된다.
         foreach (var member in members)
-            OnLeftRoom(member, room);
+            if (member.Room == room)
+                member.Room = null;
 
         if (_rooms.TryGetValue(room.Id, out var entry) && entry.Room == room)
             _rooms.Remove(room.Id);

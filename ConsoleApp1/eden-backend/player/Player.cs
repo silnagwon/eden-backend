@@ -17,6 +17,7 @@ namespace EdenBackend.Players;
 /// 스레드 소유권
 ///   Id, Session          : 불변
 ///   Nickname, ColorId, FaceId : OutGame 스레드 전용 (방 액터는 <see cref="MemberProfile" /> 스냅샷을 씀)
+///   JoinId               : OutGame 스레드 전용 (방 액터는 참가할 때 받은 값을 들고 있다가 그대로 돌려준다)
 ///   Room                 : OutGame 스레드만 쓰고, <see cref="SocketManager" /> 스레드는 라우팅용으로 읽기만 한다
 /// </code>
 /// </summary>
@@ -37,6 +38,12 @@ public sealed class Player
     public string? Nickname { get; internal set; }        // 플레이어의 이름 (default => null)
     public uint ColorId { get; internal set; }            // 플레이어의 색 (default => 0 = 미설정)
     public uint FaceId { get; internal set; }             // 플레이어의 Face Id (default => 0 = 미설정)
+
+    /// <summary>
+    /// 방 생성/참가마다 1씩 늘어나는 번호. 지금 <see cref="Room" /> 이 몇 번째 참가의 결과인지 나타낸다.
+    /// 같은 방에 다시 들어간 경우, 이전 참가에 대한 늦은 해제 이벤트를 방 비교만으로는 구분할 수 없어서 쓴다.
+    /// </summary>
+    internal uint JoinId { get; set; }
 
     // -- 데이터 API
     /// <summary> 플레이어가 속한 방 (Thread-Safe) </summary>

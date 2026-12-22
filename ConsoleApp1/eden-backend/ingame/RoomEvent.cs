@@ -18,8 +18,8 @@ public abstract record RoomEvent
     /// <summary>OutGame → 방: 방이 생성됨. (방장은 생성자에서 이미 멤버)</summary>
     public sealed record Created : RoomEvent;
 
-    /// <summary>OutGame → 방: 참가 시도. 비밀번호/정원/진행 여부는 방이 판단한다.</summary>
-    public sealed record Join(Player Player, MemberProfile Profile, string? Password) : RoomEvent;
+    /// <summary>OutGame → 방: 참가 시도. 비밀번호/정원/진행 여부는 방이 판단한다. JoinId 는 거절/강퇴를 알릴 때 돌려준다.</summary>
+    public sealed record Join(Player Player, uint JoinId, MemberProfile Profile, string? Password) : RoomEvent;
 
     /// <summary>OutGame → 방: 퇴장 (자발적 / 접속 종료). Respond 면 ExitRoomResponse 를 보낸다.</summary>
     public sealed record Leave(Player Player, EliminateReason Reason, bool Respond) : RoomEvent;

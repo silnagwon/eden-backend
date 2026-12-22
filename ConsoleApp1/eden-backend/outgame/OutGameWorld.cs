@@ -96,11 +96,11 @@ public sealed partial class OutGameWorld(RoomTimer roomTimer) : IDisposable
                 break;
 
             case OutGameEvent.JoinRejected e:
-                OnLeftRoom(e.Player, e.Room);
+                OnLeftRoom(e.Player, e.JoinId);
                 break;
 
             case OutGameEvent.MemberRemoved e:
-                OnLeftRoom(e.Player, e.Room);
+                OnLeftRoom(e.Player, e.JoinId);
                 break;
 
             case OutGameEvent.RoomSummaryChanged e:

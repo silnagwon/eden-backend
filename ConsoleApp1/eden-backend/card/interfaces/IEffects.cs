@@ -1,4 +1,6 @@
 ﻿using EdenBackend.InGame;
+using EdenBackend.InGame.Utils;
+
 namespace EdenBackend.Card.Interfaces;
 
 public interface ICustomEffect
@@ -10,8 +12,8 @@ public interface ICustomEffect
 
 public interface IDefenseEffect
 {
-    public void ApplyEffect(InGamePlayer player);
-    public bool CheckEffect(InGamePlayer player);
+    public void ApplyEffect(InGamePlayer player, InGameTickManager manager);
+    public bool CheckEffect(InGamePlayer player, InGameTickManager manager);
 }
 
 public interface ILootEffect

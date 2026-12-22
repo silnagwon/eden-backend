@@ -123,6 +123,7 @@ public sealed partial class Room
         _day++;
         _phase = Phase.Night;
         _nightSubmitted.Clear();
+        _nightSubmissions.Clear();
 
         Broadcast(new NightStartedNotification
         {
@@ -141,8 +142,7 @@ public sealed partial class Room
 
         CancelPhaseTimer();
 
-        // TODO: 밤 결과 처리 - 제출된 카드 동시 처리, 기절 판정 (기절자는 한 번에 처리 → 서브퀘 "가장 먼저 기절" 공동 달성)
-        //       퀘스트 이벤트: 카드마다 RaiseCardUsed, 약탈 성공 RaiseSteal, 피해 RaiseDamage, 기절자 묶음 RaiseFaints (logics/Room.Quest.cs)
+        ResolveNight(); // logics/Room.Night.cs (제출된 카드 동시 처리, 기절 판정, 결과 공개)
 
         _phase = Phase.None;
 
@@ -358,7 +358,7 @@ public sealed partial class Room
             case GuardAttackMorningRequest req: OnGuardAttackMorning(player, req); break;
             case EndTurnRequest: OnEndTurn(player); break;
             case DiscardCardRequest req: OnDiscardCard(player, req); break;
-            case UseCardNightRequest req: OnUseCardNight(player, req); break;
+            case UseCardNightRequest req: OnUseCardNight(player, req); break; // logics/Room.Night.cs
             case UseNoCardNightRequest: OnUseNoCardNight(player); break;
             case UsePoliceActiveRequest req: OnUsePoliceActive(player, req); break;
             default:
@@ -398,18 +398,6 @@ public sealed partial class Room
             return; // 손패 초과 - 버리면 턴이 넘어간다 (logics/Room.Hand.cs)
 
         NextTurn();
-    }
-
-    private void OnUseCardNight(Player player, UseCardNightRequest req)
-    {
-        if (_phase != Phase.Night || !_nightSubmitted.Add(player.Id))
-            return; // 밤이 아니거나 이미 제출함
-
-        // TODO: cardDatas 카드 소유 확인, 제출 카드 기록 (결과는 EndNight 에서 동시 처리)
-        if (_gamePlayers.TryGetValue(player.Id, out var gp))
-            gp.RaiseNightSubmit(req.cardDatas.Length);
-
-        EndNightIfAllSubmitted();
     }
 
     private void OnUseNoCardNight(Player player)

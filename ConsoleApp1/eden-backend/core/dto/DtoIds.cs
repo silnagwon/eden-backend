@@ -61,6 +61,7 @@ public enum ResponseIds : ushort
 
     // Ingame - 진행 알림 (logics/Room.Game.cs)
     NightStarted = 3111,
+    NightResult = 3120, // logics/Room.Night.cs
     MorningStarted = 3112,
     TurnStarted = 3113,
 

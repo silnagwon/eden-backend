@@ -74,6 +74,7 @@ public sealed class PacketRegistry
             .Register<DiscardRequiredNotification>(In, (ushort)ResponseIds.DiscardRequired)
 
             .Register<NightStartedNotification>(In, (ushort)ResponseIds.NightStarted)
+            .Register<NightResultNotification>(In, (ushort)ResponseIds.NightResult)
             .Register<MorningStartedNotification>(In, (ushort)ResponseIds.MorningStarted)
             .Register<TurnStartedNotification>(In, (ushort)ResponseIds.TurnStarted)
 

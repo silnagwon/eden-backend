@@ -24,4 +24,30 @@ public sealed class ServerOptions
 
     /// <summary>Nagle 비활성화 여부.</summary>
     public bool NoDelay { get; init; } = true;
+
+    /// <summary>
+    /// 이 시간 동안 아무 데이터도 오지 않으면 끊긴 것으로 보고 연결을 닫는다. (클라의 전송 간격은 5초)
+    /// HeartbeatRequest 를 한 번이라도 보낸 세션에만 적용한다. 하트비트를 보내지 않는 클라까지 적용하면
+    /// 대기실에서 가만히 있는 정상 유저가 끊기기 때문이다. 그런 세션은 아래 TCP keep-alive 로만 감지한다.
+    /// 게임 중에 끊기면 탈락이므로, 짧은 네트워크 끊김은 넘길 수 있게 여유를 둔다.
+    /// </summary>
+    public TimeSpan HeartbeatTimeout { get; init; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// TCP keep-alive. 유휴 상태가 KeepAliveTime 초 이어지면 OS 가 KeepAliveInterval 초 간격으로 확인하고,
+    /// KeepAliveRetryCount 번 응답이 없으면 연결을 끊는다. 클라 코드와 무관하게 동작하지만,
+    /// 상대 OS 만 살아 있으면 응답하므로 멈춘 클라이언트는 감지하지 못한다.
+    /// </summary>
+    public int KeepAliveTime { get; init; } = 10;
+    public int KeepAliveInterval { get; init; } = 5;
+    public int KeepAliveRetryCount { get; init; } = 3;
+
+    /// <summary>세션당 요청 빈도 제한. 초당 이만큼은 계속 보내도 된다. (동작은 RequestLimiter 참고)</summary>
+    public int MaxRequestsPerSecond { get; init; } = 20;
+
+    /// <summary>한꺼번에 몰려도 처리해 주는 요청 수. 넘는 패킷은 응답 없이 버린다.</summary>
+    public int RequestBurst { get; init; } = 40;
+
+    /// <summary>처리 속도보다 이만큼 앞서 보내면 폭주로 보고 연결을 끊는다.</summary>
+    public int RequestFloodLimit { get; init; } = 200;
 }

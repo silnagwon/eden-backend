@@ -3,6 +3,8 @@ using System.IO.Pipelines;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Channels;
+using EdenBackend.Core.Dto.Request;
+using EdenBackend.Core.Dto.Response;
 
 namespace EdenBackend.Core.Sockets;
 
@@ -34,6 +36,10 @@ public sealed class Session
 
     private long _pendingSendBytes;
     private int _closed;
+
+    // 수신 루프가 쓰고 SocketManager 의 하트비트 검사가 읽는다.
+    private long _lastReceivedAt = Environment.TickCount64;
+    private volatile bool _usesHeartbeat;
 
     public long Id { get; }
     public EndPoint? RemoteEndPoint { get; }
@@ -115,18 +121,44 @@ public sealed class Session
         try
         {
             CancellationToken ct = _cts.Token;
+            var limiter = new RequestLimiter(_options, Environment.TickCount64);
+            bool dropLogged = false;
             while (true)
             {
                 ReadResult result = await reader.ReadAsync(ct).ConfigureAwait(false);
                 ReadOnlySequence<byte> buffer = result.Buffer;
+                long now = Environment.TickCount64;
+                Volatile.Write(ref _lastReceivedAt, now);
 
                 try
                 {
                     while (PacketHeader.TryReadFrame(ref buffer, _options.MaxPacketSize,
                                out ushort id, out PacketTarget target, out var body))
                     {
+                        // 버릴 패킷에 역직렬화 비용을 쓰지 않도록 먼저 검사한다.
+                        switch (limiter.Check(now))
+                        {
+                            case RequestLimitResult.Drop:
+                                if (!dropLogged)
+                                    Console.WriteLine($"[Session] {Id} exceeded request limit, dropping packets");
+                                dropLogged = true; // 로그가 넘치지 않도록 세션당 한 번만 남긴다
+                                continue;
+
+                            case RequestLimitResult.Disconnect:
+                                Console.WriteLine($"[Session] {Id} closed: too many requests");
+                                Close("too many requests");
+                                return;
+                        }
+
                         // 미등록 id / target 불일치는 InvalidDataException → 연결 종료
                         IPacket packet = _registry.Deserialize(id, target, body);
+                        if (packet is HeartbeatRequest)
+                        {
+                            _usesHeartbeat = true;
+                            Send(new HeartbeatResponse());
+                            continue;
+                        }
+
                         _queue.Enqueue(NetEvent.Received(this, target, packet));
                     }
                 }
@@ -145,6 +177,12 @@ public sealed class Session
             await reader.CompleteAsync().ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// 하트비트를 보내던 클라가 HeartbeatTimeout 동안 아무것도 보내지 않았는지. 하트비트가 아닌 데이터도 생존으로 본다.
+    /// </summary>
+    internal bool IsHeartbeatExpired(long now) =>
+        _usesHeartbeat && now - Volatile.Read(ref _lastReceivedAt) > _options.HeartbeatTimeout.TotalMilliseconds;
 
     /// <summary>
     /// 패킷 전송. 어느 스레드에서 호출해도 된다. 연결이 끊겼거나 송신 대기열 초과 시 false.

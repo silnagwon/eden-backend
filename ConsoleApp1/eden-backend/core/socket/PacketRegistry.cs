@@ -89,7 +89,11 @@ public sealed class PacketRegistry
             .Register<QuestAssignedNotification>(In, (ushort)ResponseIds.QuestAssigned)
             .Register<QuestCompletedNotification>(In, (ushort)ResponseIds.QuestCompleted)
             .Register<RoundResultNotification>(In, (ushort)ResponseIds.RoundResult)
-            .Register<JobAssignedNotification>(In, (ushort)ResponseIds.JobAssigned);
+            .Register<JobAssignedNotification>(In, (ushort)ResponseIds.JobAssigned)
+
+            .Register<AttackGuardGuideNotification>(In, (ushort)ResponseIds.AttackGuardGuide)
+            .Register<MorningCardUsedNotification>(In, (ushort)ResponseIds.MorningCardUsed)
+            .Register<MorningAttackResultNotification>(In, (ushort)ResponseIds.MorningAttackResult);
     }
 
     private PacketRegistry Register<T>(PacketTarget target, ushort id) where T : class, IPacket

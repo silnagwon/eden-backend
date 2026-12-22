@@ -55,7 +55,7 @@ internal interface IUseCardRequest : IPacket
 public partial class CardData
 {
     public required uint cardInstanceId { get; set; }
-    public required uint? targetPlayerId { get; set; }
+    public required uint targetPlayerId { get; set; } // 대상이 없는 카드(방어, 보급)는 0
 
     // [MemoryPackOnDeserialized]
     // private void Validate() {}

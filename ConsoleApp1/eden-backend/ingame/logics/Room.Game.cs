@@ -164,6 +164,9 @@ public sealed partial class Room
         _day++;
         _phase = Phase.Morning;
 
+        foreach (var gp in _gamePlayers.Values)
+            gp.GuardCount = 0; // 쓰이지 않은 밤 방어는 그 밤에만 유효하다
+
         // 매 아침 시작 자리를 한 칸씩 회전한다. 게임에서 나간 플레이어는 빼고, 기절자는 NextTurn 에서 건너뛴다.
         _turnOrder.Clear();
         int seats = _seatOrder.Count;
@@ -283,6 +286,8 @@ public sealed partial class Room
         if (!_isPlaying)
             return;
 
+        DropPendingAttackOf(player.Id); // logics/Room.Morning.cs
+
         // 진행 중이던 페이즈가 이 플레이어를 기다리고 있으면 넘긴다.
         if (CurrentTurnPlayerId == player.Id)
             NextTurn();
@@ -319,6 +324,7 @@ public sealed partial class Room
 
         _tickManager.Clear(); // 진행 중이던 페이즈 타이머 등 취소
         _phaseTimer = null;
+        _pendingAttack = null;
         _phase = Phase.None;
         _isPlaying = false;
         _alive.Clear();
@@ -359,8 +365,8 @@ public sealed partial class Room
 
         switch (packet)
         {
-            case UseCardMorningRequest req: OnUseCardMorning(player, req); break;
-            case GuardAttackMorningRequest req: OnGuardAttackMorning(player, req); break;
+            case UseCardMorningRequest req: OnUseCardMorning(player, req); break; // logics/Room.Morning.cs
+            case GuardAttackMorningRequest req: OnGuardAttackMorning(player, req); break; // logics/Room.Morning.cs
             case EndTurnRequest: OnEndTurn(player); break;
             case DiscardCardRequest req: OnDiscardCard(player, req); break;
             case UseCardNightRequest req: OnUseCardNight(player, req); break; // logics/Room.Night.cs
@@ -372,33 +378,13 @@ public sealed partial class Room
         }
     }
 
-    private void OnUseCardMorning(Player player, UseCardMorningRequest req)
-    {
-        if (CurrentTurnPlayerId != player.Id)
-            return; // 자기 턴이 아님
-
-        // 한 요청에 여러 장(cardDatas)을 쓸 수 있다.
-        // TODO: CardData 를 서버가 지정한 카드별 사용 형식으로 받도록 조정 (카드 종류별 필요한 필드)
-        // TODO: cardDatas 각각 카드 소유 확인, 카드 종류별 대상 검증
-        //       (공격/회복(자신 포함)/약탈: 대상 필요, 방어/보급: 불필요)
-        // TODO: 공격이면 대상에게 방어 반응 요청 (대상별 대기 중인 공격은 하나)
-        // TODO: 퀘스트 이벤트 - 카드마다 RaiseCardUsed(막힌 공격 포함), 약탈로 카드를 가져왔으면 RaiseSteal (logics/Room.Quest.cs)
-        // TODO: 카드를 전부 썼으면 NextTurn()
-    }
-
-    private void OnGuardAttackMorning(Player player, GuardAttackMorningRequest req)
-    {
-        // TODO: player 에게 대기 중인 공격이 있는지 확인, 방어 카드 소유 확인, 피해 계산
-        // TODO: 퀘스트 이벤트 - 막혀도 공격자 RaiseCardUsed, 피해 시 RaiseDamage, 기절 시 RaiseFaints([기절자]) (logics/Room.Quest.cs)
-    }
-
     private void OnEndTurn(Player player)
     {
         if (CurrentTurnPlayerId != player.Id)
             return; // 자기 턴이 아님
 
-        if (_awaitingDiscard)
-            return; // 이미 버리기를 기다리는 중
+        if (_awaitingDiscard || _pendingAttack != null)
+            return; // 이미 버리기 / 공격 결과를 기다리는 중
         if (_gamePlayers.TryGetValue(player.Id, out var gp) && RequireDiscardIfOverflow(gp))
             return; // 손패 초과 - 버리면 턴이 넘어간다 (logics/Room.Hand.cs)
 

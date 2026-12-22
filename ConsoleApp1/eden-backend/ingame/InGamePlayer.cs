@@ -25,7 +25,7 @@ public sealed class InGamePlayer
     // -- 게임 데이터
     public int Hp { get; internal set; } = 5;             // 체력의 기본값은 5로 시작
     public int DeathCount { get; internal set; } = 0;     // 죽은 횟수 (다음 라운드 HP 계산에 활용)
-    public bool IsGuarded { get; internal set; } = false; // 방어막이 있는가 (최초에는 없음)
+    public int GuardCount { get; internal set; } = 0;     // 막을 수 있는 공격 횟수 (밤 방어용. 매 아침 0 으로 되돌림)
     public bool CanSteal { get; internal set; } = false;  // 약탈 대상인가 (default => false)
     public PlayerJob? Job { get; internal set; }          // 직업 (default => null)
     public readonly List<BaseCard> Cards;                     // 카드 리스트 (default => []) (시작 4장, 사이클마다 2장 드로우, 최대 6장)

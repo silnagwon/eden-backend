@@ -1,4 +1,6 @@
 ﻿using EdenBackend.InGame;
+using EdenBackend.InGame.Utils;
+
 namespace EdenBackend.Card.Interfaces;
 
 public interface ICustomEffect

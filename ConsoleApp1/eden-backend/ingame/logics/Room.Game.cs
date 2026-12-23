@@ -17,12 +17,14 @@ namespace EdenBackend.InGame;
 /// 게임 진행은 루프가 아니라 체인이다. 각 단계는 할 일을 하고 다음 단계를 예약(또는 호출)한 뒤 바로 끝난다.
 /// (액터 안에서 기다리면 그 방의 틱/패킷이 전부 멈춘다)
 ///
-///   StartRound → StartMorning → NextTurn ⇄ (20초 or EndTurn) → EndMorning
+///   StartRound → (3초) → StartMorning → NextTurn ⇄ (20초 or EndTurn) → EndMorning
 ///                    ↑                                           ↓
 ///                    │                                       StartNight
 ///                    │                                           ↓ (15초 or 전원 제출)
-///                    └──────── 사이클 &lt; 3 ──────────────── EndNight
-///                                                  사이클 == 3 → SettleRound → 우승자 있음? EndGame : StartRound
+///                    └──── (4초) 사이클 &lt; 3 ──────────── EndNight
+///                                                  사이클 == 3 → (4초) → SettleRound → 우승자 있음? EndGame : (8초) → StartRound
+///
+/// 괄호 안의 시간은 클라가 결과 연출을 보여 주는 쉬는 시간이다. 그동안 _phase 는 None 이라 게임 행동을 받지 않는다.
 /// </summary>
 public sealed partial class Room
 {
@@ -30,6 +32,9 @@ public sealed partial class Room
     private const int NightSeconds = 15;
     private const int TurnSeconds = 20;
     private const int CyclesPerRound = 3; // 아침-밤 3번 = 1라운드
+    private const int RoundIntroSeconds = 3;  // 라운드 시작 → 첫 아침 (직업 공개, 게임 시작 시에는 씬 전환)
+    private const int NightResultSeconds = 4; // 밤 결과 → 다음 아침 / 정산
+    private const int RoundResultSeconds = 8; // 정산 결과 → 다음 라운드
 
     private enum Phase { None, Night, Morning }
 
@@ -97,7 +102,7 @@ public sealed partial class Room
         AssignRoundJobs();
         AssignRoundQuests(); // logics/Room.Quest.cs (직업 배정 뒤에 와야 진영에 맞는 퀘스트가 배정됨)
 
-        StartMorning(); // 사이클은 아침 → 밤
+        SetPhaseTimer(RoundIntroSeconds, StartMorning); // 사이클은 아침 → 밤
     }
 
     /// <summary>알림에 담을 전원의 현재 체력.</summary>
@@ -161,10 +166,7 @@ public sealed partial class Room
         _phase = Phase.None;
 
         // 밤이 사이클의 끝이다. 3번째 밤이 끝나면 정산 (마지막 밤의 기절까지 승패에 반영된다)
-        if (_cycle < CyclesPerRound)
-            StartMorning();
-        else
-            SettleRound();
+        SetPhaseTimer(NightResultSeconds, _cycle < CyclesPerRound ? StartMorning : SettleRound);
     }
 
     private void StartMorning()
@@ -245,7 +247,7 @@ public sealed partial class Room
             return;
         }
 
-        StartRound();
+        SetPhaseTimer(RoundResultSeconds, StartRound);
     }
 
     /// <summary>턴을 받을 수 있는지. 게임에서 나갔거나 기절(체력 0)했으면 건너뛴다.</summary>

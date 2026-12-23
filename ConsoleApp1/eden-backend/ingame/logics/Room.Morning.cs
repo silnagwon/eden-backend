@@ -142,7 +142,7 @@ public sealed partial class Room
     /// <summary>대상에게 방어할지 묻고 기다린다. 그동안 턴 시간은 멈춘다.</summary>
     private void WaitForGuard(InGamePlayer attacker, InGamePlayer target, BaseCard card)
     {
-        int turnSecondsLeft = _phaseTimer is { } turnTimer ? (int)(turnTimer.DueTick - _tickManager.CurrentTick) : 0;
+        int turnSecondsLeft = SecondsLeft(_phaseTimer); // logics/Room.Sync.cs
         CancelPhaseTimer();
 
         var timer = _tickManager.Invoke(GuardReactionSeconds, () => ResolvePendingAttack(blocked: false));

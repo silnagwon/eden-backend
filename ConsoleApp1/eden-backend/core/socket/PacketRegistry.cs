@@ -68,6 +68,8 @@ public sealed class PacketRegistry
             .Register<KickResponse>(Out, (ushort)ResponseIds.Kick)
             .Register<HeartbeatResponse>(Out, (ushort)ResponseIds.Heartbeat)
 
+            .Register<SynchronizeStateResponse>(In, (ushort)ResponseIds.SynchronizeState)
+
             .Register<RoomStateNotification>(Out, (ushort)ResponseIds.RoomState)
             .Register<KickedNotification>(Out, (ushort)ResponseIds.Kicked)
             .Register<RoomRemovedNotification>(Out, (ushort)ResponseIds.RoomRemoved)

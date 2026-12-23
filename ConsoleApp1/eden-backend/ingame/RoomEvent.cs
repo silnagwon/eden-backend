@@ -8,7 +8,7 @@ namespace EdenBackend.InGame;
 /// 방에 표시되는 플레이어 정보. Player 의 해당 값은 OutGame 스레드 소유라,
 /// 방 액터는 이 스냅샷만 들고 쓴다. (바뀌면 OutGame 이 ProfileChanged 로 알려 줌)
 /// </summary>
-public readonly record struct MemberProfile(string Nickname, uint ColorId, uint FaceId);
+public readonly record struct MemberProfile(string Nickname, uint ColorId, uint FaceId, uint HatId);
 
 /// <summary>방 이벤트 큐(액터 메일박스) 항목.</summary>
 public abstract record RoomEvent

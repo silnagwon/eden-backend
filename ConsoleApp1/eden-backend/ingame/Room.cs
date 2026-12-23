@@ -197,6 +197,7 @@ public sealed partial class Room : Actor<RoomEvent>
             nickname = m.Profile.Nickname,
             colorId = m.Profile.ColorId,
             faceId = m.Profile.FaceId,
+            hatId = m.Profile.HatId,
             isReady = m.IsReady,
         }).ToArray(),
     };

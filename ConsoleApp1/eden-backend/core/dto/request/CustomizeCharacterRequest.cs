@@ -10,8 +10,9 @@ namespace EdenBackend.Core.Dto.Request;
 [MemoryPackable]
 public partial class CustomizeCharacterRoomRequest : IPacket
 {
-    public required uint colorId; // 현재는 1~12의 범위만 받습니다.
+    public required uint colorId; // 목도리 색. 현재는 1~12의 범위만 받습니다.
     public required uint faceId; // 현재는 1~12의 범위만 받습니다.
+    public required uint hatId; // 0은 모자 없음. 현재는 0~12의 범위만 받습니다.
 
     [MemoryPackOnDeserialized]
     private void Validate()
@@ -24,6 +25,11 @@ public partial class CustomizeCharacterRoomRequest : IPacket
         if (faceId == 0 || faceId > 12)
         {
             throw new InvalidDataException("faceId must be between 1 and 12.");
+        }
+
+        if (hatId > 12)
+        {
+            throw new InvalidDataException("hatId must be between 0 and 12.");
         }
     }
 }

@@ -26,7 +26,8 @@ public partial class RoomMemberInfo
 {
     public required uint playerId;
     public required string nickname;
-    public required uint colorId; // 0 이면 미설정
+    public required uint colorId; // 목도리 색. 0 이면 미설정
     public required uint faceId;  // 0 이면 미설정
     public required bool isReady;
+    public required uint hatId;   // 0 이면 모자 없음
 }

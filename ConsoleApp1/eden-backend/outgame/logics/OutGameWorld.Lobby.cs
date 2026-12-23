@@ -57,7 +57,7 @@ public sealed partial class OutGameWorld
     }
 
     private static MemberProfile ProfileOf(Player player) =>
-        new(player.Nickname ?? "", player.ColorId, player.FaceId);
+        new(player.Nickname ?? "", player.ColorId, player.FaceId, player.HatId);
 
     // ------------------------------------------------------------------
     // 접속 / 플레이어
@@ -90,7 +90,7 @@ public sealed partial class OutGameWorld
 
     private void OnCustomizeCharacter(Player player, CustomizeCharacterRoomRequest req)
     {
-        // colorId / faceId 범위(1~12)는 Validate 에서 걸러짐.
+        // colorId / faceId(1~12), hatId(0~12) 범위는 Validate 에서 걸러짐.
         // 진행 여부는 방이 보내 준 요약 기준 (방 상태보다 아주 잠깐 늦을 수 있음)
         if (player.Room is { } room && _rooms.TryGetValue(room.Id, out var entry) && entry.Summary.isPlaying)
         {
@@ -100,6 +100,7 @@ public sealed partial class OutGameWorld
 
         player.ColorId = req.colorId;
         player.FaceId = req.faceId;
+        player.HatId = req.hatId;
         player.Send(new CustomizeCharacterResponse { result = Result.Ok });
         player.Room?.Post(new RoomEvent.ProfileChanged(player, ProfileOf(player)));
     }

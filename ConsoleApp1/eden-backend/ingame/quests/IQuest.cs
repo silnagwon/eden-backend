@@ -3,7 +3,7 @@ using EdenBackend.Core.Dto;
 namespace EdenBackend.InGame.Quests;
 
 /// <summary>
-/// 퀘스트. 라운드마다 플레이어에게 새로 부여된다. (InGamePlayer.QuestInsert)
+/// 퀘스트. 라운드마다 플레이어에게 새로 부여된다. (InGamePlayer.AddQuest)
 ///
 ///   Initiate : 진행할 플레이어를 받고, 판정에 필요한 이벤트를 구독한다.
 ///   진행     : 구독한 이벤트로 값(공격 횟수 등)을 갱신하고 완료를 검사한다.

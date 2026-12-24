@@ -3,6 +3,7 @@ using EdenBackend.InGame.Utils;
 using EdenBackend.Core.Dto;
 using EdenBackend.Core.Dto.Notification;
 using EdenBackend.Core.Dto.Request;
+using EdenBackend.Core.Dto.Response;
 using EdenBackend.Core.Sockets;
 using EdenBackend.Players;
 
@@ -36,24 +37,22 @@ public sealed partial class Room
     private const int NightResultSeconds = 4; // 밤 결과 → 다음 아침 / 정산
     private const int RoundResultSeconds = 8; // 정산 결과 → 다음 라운드
 
-    private enum Phase { None, Night, Morning }
-
     private readonly InGameTickManager _tickManager = new(); // 지연 실행 (페이즈 타이머 등). 방 액터 전용
 
     // ---- 게임 상태 (방 액터 전용) ----
-    private readonly HashSet<uint> _alive = new(); // 게임에 남아 있는 참가자 (퇴장 = 탈락)
+    private readonly HashSet<uint> _remainingPlayerIds = new(); // 게임에 남아 있는 참가자 (퇴장 = 탈락)
     private readonly Dictionary<uint, InGamePlayer> _gamePlayers = new(); // 게임 시작 시 생성, 종료 / 퇴장 시 버림
     private int _day;   // 0:1일차 낮, 1:1일차 밤, 2:2일차 낮, 3:2일차 밤 . . .
     private int _round;        // 현재 라운드 (1부터)
     private int _cycle;        // 라운드 안의 아침-밤 사이클 (1 ~ CyclesPerRound)
     private int _startSeat;    // 다음 아침에 첫 턴을 받을 자리 (_seatOrder 인덱스). 게임 시작 시 무작위, 이후 아침마다 한 칸씩 회전
-    private Phase _phase;
+    private GamePhase _phase;
     private InGameTickManager.Handle? _phaseTimer; // 현재 페이즈/턴 제한 시간. 일찍 끝나면 취소한다.
 
     private readonly List<uint> _seatOrder = new(); // 게임 시작 시 멤버 순서 (자리)
     private readonly List<uint> _turnOrder = new(); // 이번 아침 턴 순서
     private int _turnIndex;
-    private readonly HashSet<uint> _nightSubmitted = new(); // 이번 밤에 행동을 마친(카드 제출 / 미제출 선언 / 경찰 조사) 플레이어
+    private readonly HashSet<uint> _nightActedPlayerIds = new(); // 이번 밤에 행동을 마친(카드 제출 / 미제출 선언 / 경찰 조사) 플레이어
 
     // 카드 생성기·인스턴스 ID 는 방마다 따로 둔다. 방이 생성될 때 새로 만들어진다.
     private readonly CardManager _cardManager = new();
@@ -63,12 +62,12 @@ public sealed partial class Room
         _day = -1; // 첫 StartMorning 에서 0 (1일차 낮)
         _round = 0;
         _isPlaying = true;
-        _alive.Clear();
+        _remainingPlayerIds.Clear();
         _seatOrder.Clear();
         _gamePlayers.Clear();
         foreach (var member in _members)
         {
-            _alive.Add(member.Player.Id);
+            _remainingPlayerIds.Add(member.Player.Id);
             _seatOrder.Add(member.Player.Id);
             _gamePlayers[member.Player.Id] = new InGamePlayer(member.Player);
         }
@@ -140,9 +139,9 @@ public sealed partial class Room
     private void StartNight()
     {
         _day++;
-        _phase = Phase.Night;
-        _nightSubmitted.Clear();
-        _nightSubmissions.Clear();
+        _phase = GamePhase.Night;
+        _nightActedPlayerIds.Clear();
+        _nightCards.Clear();
 
         Broadcast(new NightStartedNotification
         {
@@ -156,14 +155,14 @@ public sealed partial class Room
     /// <summary>제한 시간이 지났거나 전원이 제출하면 호출된다.</summary>
     private void EndNight()
     {
-        if (_phase != Phase.Night)
+        if (_phase != GamePhase.Night)
             return;
 
         CancelPhaseTimer();
 
         ResolveNight(); // logics/Room.Night.cs (제출된 카드 동시 처리, 기절 판정, 결과 공개)
 
-        _phase = Phase.None;
+        _phase = GamePhase.None;
 
         // 밤이 사이클의 끝이다. 3번째 밤이 끝나면 정산 (마지막 밤의 기절까지 승패에 반영된다)
         SetPhaseTimer(NightResultSeconds, _cycle < CyclesPerRound ? StartMorning : SettleRound);
@@ -173,7 +172,7 @@ public sealed partial class Room
     {
         _cycle++;
         _day++;
-        _phase = Phase.Morning;
+        _phase = GamePhase.Morning;
 
         foreach (var gp in _gamePlayers.Values)
             gp.GuardCount = 0; // 쓰이지 않은 밤 방어는 그 밤에만 유효하다
@@ -184,7 +183,7 @@ public sealed partial class Room
         for (int i = 0; i < seats; i++)
         {
             uint id = _seatOrder[(_startSeat + i) % seats];
-            if (_alive.Contains(id))
+            if (_remainingPlayerIds.Contains(id))
                 _turnOrder.Add(id);
         }
         _startSeat = (_startSeat + 1) % seats;
@@ -202,11 +201,11 @@ public sealed partial class Room
     /// <summary>현재 턴을 끝내고 다음 사람에게 넘긴다. 제한 시간이 지났거나 EndTurn / 퇴장 시 호출된다.</summary>
     private void NextTurn()
     {
-        if (_phase != Phase.Morning)
+        if (_phase != GamePhase.Morning)
             return;
 
         CancelPhaseTimer();
-        FinishTurnHand(); // logics/Room.Hand.cs (넘기기 전 손패 초과분 정리)
+        DiscardOverflowRandomly(); // logics/Room.Hand.cs (넘기기 전 손패 초과분 정리)
 
         while (++_turnIndex < _turnOrder.Count)
         {
@@ -230,14 +229,14 @@ public sealed partial class Room
 
     private void EndMorning()
     {
-        _phase = Phase.None;
+        _phase = GamePhase.None;
         StartNight(); // 아침 다음은 항상 같은 사이클의 밤
     }
 
     /// <summary>아침-밤 3사이클이 끝나면 실행된다. 라운드 중 승부가 나도 3사이클을 다 돈 뒤 여기서 판정한다.</summary>
     private void SettleRound()
     {
-        _phase = Phase.None;
+        _phase = GamePhase.None;
 
         // logics/Room.Quest.cs - 메인퀘 승패 + 서브퀘 + 팀 보너스 적용, 결과 공개, 우승 판정 (GameWinnerJudge)
         var winners = SettleRoundScores();
@@ -252,17 +251,17 @@ public sealed partial class Room
 
     /// <summary>턴을 받을 수 있는지. 게임에서 나갔거나 기절(체력 0)했으면 건너뛴다.</summary>
     private bool CanTakeTurn(uint playerId) =>
-        _gamePlayers.TryGetValue(playerId, out var gp) && gp.CanDo();
+        _gamePlayers.TryGetValue(playerId, out var gp) && gp.IsStanding;
 
     /// <summary>아침에 지금 턴인 플레이어. 아침이 아니면 null.</summary>
     private uint? CurrentTurnPlayerId =>
-        _phase == Phase.Morning && _turnIndex >= 0 && _turnIndex < _turnOrder.Count ? _turnOrder[_turnIndex] : null;
+        _phase == GamePhase.Morning && _turnIndex >= 0 && _turnIndex < _turnOrder.Count ? _turnOrder[_turnIndex] : null;
 
     /// <summary>밤에 제출해야 하는 사람이 전부 제출했으면 밤을 일찍 끝낸다.</summary>
     private void EndNightIfAllSubmitted()
     {
         // 기절한 플레이어는 제출 대상이 아니다.
-        if (_phase == Phase.Night && _gamePlayers.Values.Where(gp => gp.CanDo()).All(gp => _nightSubmitted.Contains(gp.Id)))
+        if (_phase == GamePhase.Night && _gamePlayers.Values.Where(gp => gp.IsStanding).All(gp => _nightActedPlayerIds.Contains(gp.Id)))
             EndNight();
     }
 
@@ -284,7 +283,7 @@ public sealed partial class Room
 
     private void Eliminate(Player player, EliminateReason reason)
     {
-        if (!_isPlaying || !_alive.Remove(player.Id))
+        if (!_isPlaying || !_remainingPlayerIds.Remove(player.Id))
             return;
 
         // 퇴장한 플레이어의 퀘스트는 해제한다. (이 플레이어를 대상으로 한 다른 퀘스트는 달성 불가 → 실패)
@@ -312,7 +311,7 @@ public sealed partial class Room
     /// </summary>
     private void CheckGameEnd()
     {
-        if (_alive.Count < MinPlayersToContinue)
+        if (_remainingPlayerIds.Count < MinPlayersToContinue)
             EndGame([]);
     }
 
@@ -332,9 +331,9 @@ public sealed partial class Room
         _tickManager.Clear(); // 진행 중이던 페이즈 타이머 등 취소
         _phaseTimer = null;
         _pendingAttack = null;
-        _phase = Phase.None;
+        _phase = GamePhase.None;
         _isPlaying = false;
-        _alive.Clear();
+        _remainingPlayerIds.Clear();
         foreach (var gp in _gamePlayers.Values)
             gp.ClearQuests(); // 정산 없이 끝난 경우(퇴장) 퀘스트 구독 해제
         _gamePlayers.Clear();
@@ -367,7 +366,7 @@ public sealed partial class Room
         if (!_isPlaying)
             return; // 대기 중 게임 행동은 버림
 
-        if (!_alive.Contains(player.Id))
+        if (!_remainingPlayerIds.Contains(player.Id))
             return; // 탈락자의 행동은 버림
 
         switch (packet)
@@ -400,7 +399,7 @@ public sealed partial class Room
 
     private void OnUseNoCardNight(Player player)
     {
-        if (_phase != Phase.Night || !_nightSubmitted.Add(player.Id))
+        if (_phase != GamePhase.Night || !_nightActedPlayerIds.Add(player.Id))
             return; // 밤이 아니거나 이미 제출함
 
         if (_gamePlayers.TryGetValue(player.Id, out var gp))

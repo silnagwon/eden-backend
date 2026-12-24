@@ -1,4 +1,5 @@
 using EdenBackend.Core.Dto.Response;
+using EdenBackend.Core.Sockets;
 using EdenBackend.Core.Utils;
 using EdenBackend.InGame;
 using EdenBackend.InGame.Utils;
@@ -96,11 +97,11 @@ public sealed partial class OutGameWorld(RoomTimer roomTimer) : IDisposable
                 break;
 
             case OutGameEvent.JoinRejected e:
-                OnLeftRoom(e.Player, e.JoinId);
+                ClearRoomIfSameJoin(e.Player, e.JoinId);
                 break;
 
             case OutGameEvent.MemberRemoved e:
-                OnLeftRoom(e.Player, e.JoinId);
+                ClearRoomIfSameJoin(e.Player, e.JoinId);
                 break;
 
             case OutGameEvent.RoomSummaryChanged e:
@@ -119,7 +120,7 @@ public sealed partial class OutGameWorld(RoomTimer roomTimer) : IDisposable
             return;
 
         _cts.Cancel();
-        _thread?.Join(TimeSpan.FromSeconds(5));
+        _thread?.Join(ServerOptions.ShutdownTimeout);
     }
 
     public void Dispose() => Stop();

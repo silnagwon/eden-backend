@@ -4,9 +4,9 @@ namespace EdenBackend.Card;
 
 public class CardManager
 {
-    private static readonly CardId[] _CARD_IDS = Enum.GetValues<CardId>();
+    private static readonly CardId[] AllCardIds = Enum.GetValues<CardId>();
     
-    private uint _cardId = 0;
+    private uint _nextInstanceId = 0;
     private readonly Dictionary<CardId, Func<BaseCard>> _cardGenerators;
     private readonly Dictionary<uint, BaseCard> _byIds;
     private readonly Random _random;
@@ -17,10 +17,10 @@ public class CardManager
         _byIds = new Dictionary<uint, BaseCard>();
         _random = new Random(Environment.TickCount);
         
-        _Init();
+        RegisterCards();
     }
 
-    private void _Init()
+    private void RegisterCards()
     {
         this.Register<AttackCard>(CardId.AttackCard)
             .Register<DefenseCard>(CardId.DefenseCard)
@@ -39,10 +39,10 @@ public class CardManager
 
     public BaseCard CreateCardByRandom()
     {   
-        var length = _CARD_IDS.Length;
+        var length = AllCardIds.Length;
         var index = _random.Next(0, length);
         
-        return CreateCard(_CARD_IDS[index]);
+        return CreateCard(AllCardIds[index]);
     }
 
     // 오버로드로 나중에 동적 확인할 수 있도록 준비해두었습니다
@@ -65,8 +65,8 @@ public class CardManager
             throw new InvalidCastException($"Card {cardId} isn't assignable to {typeof(T).Name}");
         }
         
-        typedCard.InstanceId = _cardId;
-        _byIds.TryAdd(_cardId++, typedCard);
+        typedCard.InstanceId = _nextInstanceId;
+        _byIds.TryAdd(_nextInstanceId++, typedCard);
         return typedCard;
     }
 

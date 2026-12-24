@@ -2,6 +2,7 @@ using EdenBackend.Card;
 using EdenBackend.Card.Interfaces;
 using EdenBackend.Core.Dto.Notification;
 using EdenBackend.Core.Dto.Request;
+using EdenBackend.Core.Dto.Response;
 using EdenBackend.InGame.Utils;
 using EdenBackend.Players;
 
@@ -34,7 +35,7 @@ public sealed partial class Room
     {
         if (CurrentTurnPlayerId != player.Id || _pendingAttack != null || _awaitingDiscard)
             return; // 자기 턴이 아니거나, 이미 카드를 써서 공격 결과 / 버리기를 기다리는 중
-        if (!_gamePlayers.TryGetValue(player.Id, out var gp) || !gp.CanDo())
+        if (!_gamePlayers.TryGetValue(player.Id, out var gp) || !gp.IsStanding)
             return;
         if (!TryReadMorningUses(gp, req.cardDatas, out var uses))
             return; // 잘못된 요청. 카드도 턴도 그대로 둔다
@@ -64,12 +65,12 @@ public sealed partial class Room
                         distribution.ApplyEffect(gp, _cardManager);
                     break;
 
-                case ITimeBaseStatApplier when use.Card.CardType == CardType.Attack:
+                case IPhaseStatApplier when use.Card.CardType == CardType.Attack:
                     attack = use; // 나머지 카드를 모두 처리한 뒤 대상의 반응을 기다린다
                     break;
 
-                case ITimeBaseStatApplier heal:
-                    heal.ApplyStat(gp, use.Target!, Time.Morning);
+                case IPhaseStatApplier heal:
+                    heal.ApplyStat(gp, use.Target!, GamePhase.Morning);
                     break;
             }
 
@@ -133,7 +134,7 @@ public sealed partial class Room
         if (card.CardType == CardType.Distribution)
             return true;
 
-        if (!_gamePlayers.TryGetValue(targetId, out target) || !target.CanDo())
+        if (!_gamePlayers.TryGetValue(targetId, out target) || !target.IsStanding)
             return false;
 
         return card.CardType == CardType.Heal || target != user;
@@ -174,18 +175,18 @@ public sealed partial class Room
     /// <summary>기다리던 공격을 끝낸다. 막히지 않았으면 피해와 기절을 처리하고, 결과를 알린 뒤 공격자의 턴을 마친다.</summary>
     private void ResolvePendingAttack(bool blocked)
     {
-        if (TakePendingAttack() is not { } attack)
+        if (TakePendingAttackAndResumeTurn() is not { } attack)
             return;
 
         var target = attack.Target;
         int before = target.Hp;
         if (!blocked)
-            ((ITimeBaseStatApplier)attack.Card).ApplyStat(attack.Attacker, target, Time.Morning);
+            ((IPhaseStatApplier)attack.Card).ApplyStat(attack.Attacker, target, GamePhase.Morning);
 
         int damage = before - target.Hp;
-        bool fainted = before > 0 && !target.CanDo();
+        bool fainted = before > 0 && !target.IsStanding;
         if (fainted)
-            target.DeathCount++; // 다음 라운드 최대 체력이 줄어든다
+            target.FaintCount++; // 다음 라운드 최대 체력이 줄어든다
 
         Broadcast(new MorningAttackResultNotification
         {
@@ -204,7 +205,7 @@ public sealed partial class Room
     }
 
     /// <summary>기다리던 공격을 꺼내고 멈춰 둔 턴 시간을 다시 돌린다. 없으면 null.</summary>
-    private PendingAttack? TakePendingAttack()
+    private PendingAttack? TakePendingAttackAndResumeTurn()
     {
         if (_pendingAttack is not { } attack)
             return null;
@@ -223,7 +224,7 @@ public sealed partial class Room
         if (attack.Attacker.Id != leftPlayerId && attack.Target.Id != leftPlayerId)
             return;
 
-        TakePendingAttack();
+        TakePendingAttackAndResumeTurn();
         if (attack.Target.Id == leftPlayerId)
             EndTurnAfterCards(); // 공격자가 나갔으면 Eliminate 가 턴을 넘긴다
     }

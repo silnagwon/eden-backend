@@ -5,6 +5,9 @@ namespace EdenBackend.Core.Sockets;
 /// </summary>
 public sealed class ServerOptions
 {
+    /// <summary>서버를 끌 때 각 스레드 / 작업이 끝나기를 기다리는 최대 시간.</summary>
+    public static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(5);
+
     public int Port { get; init; } = 7777;
 
     /// <summary>listen backlog (accept 대기열 길이). 접속 폭주 시 SYN 드랍을 줄인다.</summary>

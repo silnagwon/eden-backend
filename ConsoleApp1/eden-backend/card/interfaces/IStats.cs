@@ -1,4 +1,5 @@
-﻿using EdenBackend.InGame;
+﻿using EdenBackend.Core.Dto.Response;
+using EdenBackend.InGame;
 
 namespace EdenBackend.Card.Interfaces;
 
@@ -14,14 +15,7 @@ public interface IStatApplier
     public void ApplyStat(InGamePlayer owner, InGamePlayer target);
 }
 
-// 임시용입니다.
-public enum Time
+public interface IPhaseStatApplier
 {
-    Morning,
-    Night
-}
-
-public interface ITimeBaseStatApplier
-{
-    public void ApplyStat(InGamePlayer owner, InGamePlayer target, Time time);
+    public void ApplyStat(InGamePlayer owner, InGamePlayer target, GamePhase phase);
 }

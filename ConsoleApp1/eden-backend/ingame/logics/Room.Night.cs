@@ -2,6 +2,7 @@ using EdenBackend.Card;
 using EdenBackend.Card.Interfaces;
 using EdenBackend.Core.Dto.Notification;
 using EdenBackend.Core.Dto.Request;
+using EdenBackend.Core.Dto.Response;
 using EdenBackend.Players;
 
 namespace EdenBackend.InGame;
@@ -23,15 +24,17 @@ namespace EdenBackend.InGame;
 /// </summary>
 public sealed partial class Room
 {
+    private const int DoctorSavedHp = 1; // 의사 패시브로 기절을 면했을 때 남는 체력
+
     private readonly record struct NightSubmission(InGamePlayer User, BaseCard Card, InGamePlayer? Target);
 
-    private readonly List<NightSubmission> _nightSubmissions = new(); // 이번 밤에 제출된 카드 (제출 순서)
+    private readonly List<NightSubmission> _nightCards = new(); // 이번 밤에 제출된 카드 (제출 순서)
 
     private void OnUseCardNight(Player player, UseCardNightRequest req)
     {
-        if (_phase != Phase.Night || _nightSubmitted.Contains(player.Id))
+        if (_phase != GamePhase.Night || _nightActedPlayerIds.Contains(player.Id))
             return; // 밤이 아니거나 이미 제출함
-        if (!_gamePlayers.TryGetValue(player.Id, out var gp) || !gp.CanDo())
+        if (!_gamePlayers.TryGetValue(player.Id, out var gp) || !gp.IsStanding)
             return; // 기절함
 
         if (req.cardDatas is not [{ } data])
@@ -42,8 +45,8 @@ public sealed partial class Room
             return; // 잘못된 대상
 
         gp.Cards.Remove(card);
-        _nightSubmissions.Add(new NightSubmission(gp, card, target));
-        _nightSubmitted.Add(player.Id);
+        _nightCards.Add(new NightSubmission(gp, card, target));
+        _nightActedPlayerIds.Add(player.Id);
         SendHand(gp);
         gp.RaiseNightSubmit(1);
 
@@ -56,18 +59,18 @@ public sealed partial class Room
     /// </summary>
     private void OnUsePoliceActive(Player player, UsePoliceActiveRequest req)
     {
-        if (_phase != Phase.Night || _nightSubmitted.Contains(player.Id))
+        if (_phase != GamePhase.Night || _nightActedPlayerIds.Contains(player.Id))
             return; // 밤이 아니거나 이미 제출 / 조사함
-        if (!_gamePlayers.TryGetValue(player.Id, out var gp) || !gp.CanDo() || gp.Job != PlayerJob.POLICE)
+        if (!_gamePlayers.TryGetValue(player.Id, out var gp) || !gp.IsStanding || gp.Job != PlayerJob.POLICE)
             return; // 기절했거나 경찰이 아님
 
         if (gp.Cards.Find(c => c.InstanceId == req.discardCardInstanceId) is not { } card)
             return; // 가지고 있지 않은 카드
-        if (!_gamePlayers.TryGetValue(req.targetPlayerId, out var target) || target == gp || !target.CanDo())
+        if (!_gamePlayers.TryGetValue(req.targetPlayerId, out var target) || target == gp || !target.IsStanding)
             return; // 잘못된 대상
 
         gp.Cards.Remove(card); // 버리는 것이라 카드 효과도, 카드 사용 이벤트도 없다
-        _nightSubmitted.Add(player.Id);
+        _nightActedPlayerIds.Add(player.Id);
         SendHand(gp);
         gp.Send(new PoliceResultNotification
         {
@@ -89,7 +92,7 @@ public sealed partial class Room
         if (card.CardType is CardType.Defense or CardType.Distribution)
             return true;
 
-        if (targetId is not { } id || !_gamePlayers.TryGetValue(id, out target) || !target.CanDo())
+        if (targetId is not { } id || !_gamePlayers.TryGetValue(id, out target) || !target.IsStanding)
             return false;
 
         return card.CardType == CardType.Heal || target != user;
@@ -98,10 +101,10 @@ public sealed partial class Room
     /// <summary>제출된 카드를 한꺼번에 처리하고 결과를 공개한다. EndNight 가 호출한다.</summary>
     private void ResolveNight()
     {
-        var submissions = _nightSubmissions.Where(s => IsInGame(s.User)).ToArray();
-        _nightSubmissions.Clear();
+        var submissions = _nightCards.Where(s => IsInGame(s.User)).ToArray();
+        _nightCards.Clear();
 
-        var standing = _gamePlayers.Values.Where(gp => gp.CanDo()).ToArray(); // 처리 전에 서 있던 사람
+        var standing = _gamePlayers.Values.Where(gp => gp.IsStanding).ToArray(); // 처리 전에 서 있던 사람
         var effects = new List<NightEffect>();
         var handChanged = new HashSet<InGamePlayer>();
         var steals = new List<NightSubmission>(); // 성공한 약탈
@@ -141,7 +144,7 @@ public sealed partial class Room
                 continue;
 
             int before = target.Hp;
-            ((ITimeBaseStatApplier)s.Card).ApplyStat(s.User, target, Time.Night);
+            ((IPhaseStatApplier)s.Card).ApplyStat(s.User, target, GamePhase.Night);
             effects.Add(MakeEffect(NightEffectType.Healed, target, target.Hp - before));
             if (s.User.Job == PlayerJob.DOCTOR)
                 savedByDoctor.Add(target);
@@ -154,9 +157,9 @@ public sealed partial class Room
                 effects.Add(ApplyNightAttack(s.User, s.Card, target, savedByDoctor.Contains(target)));
         }
 
-        var fainted = standing.Where(gp => !gp.CanDo()).ToArray();
+        var fainted = standing.Where(gp => !gp.IsStanding).ToArray();
         foreach (var gp in fainted)
-            gp.DeathCount++; // 다음 라운드 최대 체력이 줄어든다
+            gp.FaintCount++; // 다음 라운드 최대 체력이 줄어든다
 
         foreach (var gp in handChanged)
             SendHand(gp);
@@ -182,12 +185,12 @@ public sealed partial class Room
     {
         bool guarded = target.GuardCount > 0;
         int before = target.Hp;
-        ((ITimeBaseStatApplier)card).ApplyStat(user, target, Time.Night); // 방어가 있으면 소모하고 막힌다
+        ((IPhaseStatApplier)card).ApplyStat(user, target, GamePhase.Night); // 방어가 있으면 소모하고 막힌다
         if (guarded)
             return MakeEffect(NightEffectType.AttackBlocked, target);
 
-        if (savedByDoctor && !target.CanDo())
-            target.Hp = 1; // 의사 패시브: 의사의 회복을 받은 밤에는 기절하지 않는다
+        if (savedByDoctor && !target.IsStanding)
+            target.Hp = DoctorSavedHp; // 의사 패시브: 의사의 회복을 받은 밤에는 기절하지 않는다
 
         int damage = before - target.Hp;
         if (damage > 0)

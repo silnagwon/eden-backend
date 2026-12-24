@@ -222,12 +222,12 @@ public sealed class SocketManager : IDisposable
 
         _cts.Cancel();
         _listener?.Dispose();
-        try { _acceptTask?.Wait(TimeSpan.FromSeconds(5)); } catch { }
+        try { _acceptTask?.Wait(ServerOptions.ShutdownTimeout); } catch { }
 
         foreach (var session in _sessions.Values)
             session.Close("server shutdown");
 
-        _consumerThread?.Join(TimeSpan.FromSeconds(5));
+        _consumerThread?.Join(ServerOptions.ShutdownTimeout);
         Console.WriteLine("[SocketManager] stopped");
     }
 

@@ -246,8 +246,8 @@ public sealed partial class Room
     private ChatChannel? ResolveChatChannel(InGamePlayer? sender)
     {
         if (sender == null) return ChatChannel.All; // 대기실
-        if (!sender.CanDo()) return ChatChannel.Fainted;
-        if (_phase != Phase.Night) return ChatChannel.All;
+        if (!sender.IsStanding) return ChatChannel.Fainted;
+        if (_phase != GamePhase.Night) return ChatChannel.All;
         return sender.Job == PlayerJob.MAFIA ? ChatChannel.Mafia : null;
     }
 
@@ -258,7 +258,7 @@ public sealed partial class Room
             return true;
         if (!_gamePlayers.TryGetValue(member.Player.Id, out var gp))
             return false;
-        if (!gp.CanDo())
+        if (!gp.IsStanding)
             return true; // 기절자: Fainted, Mafia 모두 받음
         return channel == ChatChannel.Mafia && gp.Job == PlayerJob.MAFIA;
     }

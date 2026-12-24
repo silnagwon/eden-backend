@@ -22,9 +22,13 @@ public sealed class InGamePlayer
     public Player Player { get; }                         // 접속 플레이어 (Id, 패킷 전송)
     public uint Id => Player.Id;                          // 플레이어의 Id
 
+    // -- 체력 규칙
+    private const int BaseMaxHp = 5;                      // 기절한 적이 없을 때의 최대 체력
+    private const int MinMaxHp = 1;                       // 최대 체력의 하한. 0 이면 기절한 채로 라운드를 시작하게 된다
+
     // -- 게임 데이터
-    public int Hp { get; internal set; } = 5;             // 체력의 기본값은 5로 시작
-    public int DeathCount { get; internal set; } = 0;     // 죽은 횟수 (다음 라운드 HP 계산에 활용)
+    public int Hp { get; internal set; } = BaseMaxHp;     // 현재 체력. 0 이면 기절
+    public int FaintCount { get; internal set; } = 0;     // 기절 횟수 (다음 라운드 HP 계산에 활용)
     public int GuardCount { get; internal set; } = 0;     // 막을 수 있는 공격 횟수 (밤 방어용. 매 아침 0 으로 되돌림)
     public bool CanSteal { get; internal set; } = false;  // 약탈 대상인가 (default => false)
     public PlayerJob? Job { get; internal set; }          // 직업 (default => null)
@@ -49,7 +53,7 @@ public sealed class InGamePlayer
     {
         get
         {
-            Hp = Math.Max(1, 5 - DeathCount); // 0 이면 기절한 채로 라운드를 시작하게 된다
+            Hp = Math.Max(MinMaxHp, BaseMaxHp - FaintCount);
             return Hp;
         }
     }
@@ -79,9 +83,9 @@ public sealed class InGamePlayer
         => Player.Send(packet);
 
     /// <summary>
-    /// 행동을 할 수 있는지 확인하는 함수
+    /// 서 있는지. (기절하지 않음) 기절하면 턴, 카드 사용, 밤 제출을 할 수 없다
     /// </summary>
-    public bool CanDo()
+    public bool IsStanding
         => Hp > 0;
 
     // ======================================== Quest ========================================
@@ -91,7 +95,7 @@ public sealed class InGamePlayer
     /// </summary>
     /// <param name="quest">추가할 퀘스트</param>
     /// <param name="context">퀘스트가 쓸 방 정보 (다른 플레이어, 난수, 완료 통보)</param>
-    internal void QuestInsert(IQuest quest, IQuestContext context)
+    internal void AddQuest(IQuest quest, IQuestContext context)
     {
         Quests = [.. Quests, quest];
         quest.Initiate(this, context);
@@ -110,7 +114,7 @@ public sealed class InGamePlayer
     // ======================================== Event Raise ========================================
     // 방 액터에서만 호출한다.
 
-    internal void RaiseCard(uint cardId) => OnCard?.Invoke(new CardEventArgs(cardId));
+    internal void RaiseCard(uint cardInstanceId) => OnCard?.Invoke(new CardEventArgs(cardInstanceId));
     internal void RaiseAttack(InGamePlayer target) => OnAttack?.Invoke(new AttackEventArgs(target));
     internal void RaiseHeal(InGamePlayer target) => OnHeal?.Invoke(new HealEventArgs(target));
     internal void RaiseSteal(InGamePlayer target) => OnSteal?.Invoke(new StealEventArgs(target));

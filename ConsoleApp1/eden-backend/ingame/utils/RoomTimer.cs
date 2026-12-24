@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using EdenBackend.Core.Sockets;
 
 namespace EdenBackend.InGame.Utils;
 
@@ -65,7 +66,7 @@ public sealed class RoomTimer : IDisposable
         }
 
         _cts.Cancel();
-        _thread?.Join(TimeSpan.FromSeconds(5));
+        _thread?.Join(ServerOptions.ShutdownTimeout);
     }
 
     public void Dispose() => Stop();

@@ -30,15 +30,10 @@ public sealed partial class Room
     {
         round = (uint)_round,
         cycle = (uint)_cycle,
-        phase = _phase switch
-        {
-            Phase.Morning => GamePhase.Morning,
-            Phase.Night => GamePhase.Night,
-            _ => GamePhase.None,
-        },
+        phase = _phase,
         secondsLeft = (uint)(_pendingAttack?.TurnSecondsLeft ?? SecondsLeft(_phaseTimer)),
         turnPlayerId = CurrentTurnPlayerId ?? 0,
-        turnOrder = _phase == Phase.Morning ? _turnOrder.Where(CanTakeTurn).ToArray() : [],
+        turnOrder = _phase == GamePhase.Morning ? _turnOrder.Where(CanTakeTurn).ToArray() : [],
         pendingAttack = _pendingAttack is { } attack
             ? new PendingAttackState
             {
@@ -62,7 +57,7 @@ public sealed partial class Room
             mafiaPlayerIds = VisibleMafiaIds(gp),
             cards = MakeHand(gp),
             discardCount = _awaitingDiscard && CurrentTurnPlayerId == gp.Id ? (uint)HandOverflow(gp) : 0,
-            nightSubmitted = _phase == Phase.Night && _nightSubmitted.Contains(gp.Id),
+            nightSubmitted = _phase == GamePhase.Night && _nightActedPlayerIds.Contains(gp.Id),
             questType = quest?.Type ?? QuestType.None,
             questTargetPlayerId = quest?.TargetPlayerId ?? 0,
             questCompleted = quest?.IsCompleted ?? false,

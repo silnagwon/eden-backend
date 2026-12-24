@@ -55,9 +55,9 @@ public sealed partial class Room
 
     /// <summary>
     /// 지금 턴인 플레이어의 턴을 정리한다. NextTurn 에서 다음 사람에게 넘기기 전에 호출된다.
-    /// 버리지 못한 초과분(시간 초과 등)은 무작위로 버린다.
+    /// 버리지 못한 초과분(시간 초과 등)은 무작위로 버리고, 버리기 대기도 끝낸다.
     /// </summary>
-    private void FinishTurnHand()
+    private void DiscardOverflowRandomly()
     {
         _awaitingDiscard = false;
 

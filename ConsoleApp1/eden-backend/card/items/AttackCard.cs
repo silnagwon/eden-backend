@@ -1,14 +1,15 @@
 using EdenBackend.Card.Interfaces;
+using EdenBackend.Core.Dto.Response;
 using EdenBackend.InGame;
 
 namespace EdenBackend.Card.Items;
 
-public sealed class AttackCard() : BaseCard(CardId.AttackCard), IStat, ITimeBaseStatApplier
+public sealed class AttackCard() : BaseCard(CardId.AttackCard), IStat, IPhaseStatApplier
 {
     public ushort Attack { get; set; } = 1;
     public ushort Heal { get; set; } = 0;
 
-    public void ApplyStat(InGamePlayer owner, InGamePlayer target, Time time)
+    public void ApplyStat(InGamePlayer owner, InGamePlayer target, GamePhase phase)
     {
         if (target.GuardCount > 0)
         {
@@ -16,7 +17,7 @@ public sealed class AttackCard() : BaseCard(CardId.AttackCard), IStat, ITimeBase
             return;
         }
         
-        if (time == Time.Morning)
+        if (phase == GamePhase.Morning)
         {
             DefaultApplyStat(target);
             return;

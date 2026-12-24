@@ -47,7 +47,7 @@ public sealed partial class Room
             if (QuestPool.DrawSubQuest(gp, _questContext.Random) is not { } quest)
                 continue;
 
-            gp.QuestInsert(quest, _questContext);
+            gp.AddQuest(quest, _questContext);
             gp.Send(new QuestAssignedNotification
             {
                 questType = quest.Type,

@@ -1,0 +1,64 @@
+name: Deploy
+
+# main 에 푸시되면 서버 실행 파일을 만들어 GitHub 릴리스로 올린다.
+# 배포 서버의 eden-deploy.timer 가 1분마다 최신 릴리스를 확인해 스스로 받아 간다. (deploy/README.md 참고)
+# 서버에 접속하지 않으므로 SSH 키나 AWS 키가 필요 없다.
+#
+# 이전 버전으로 되돌리려면 Actions 탭에서 그 버전의 Deploy 실행을 Re-run 한다.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ConsoleApp1/**'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+# 배포는 한 번에 하나씩. 진행 중인 것은 끝내고, 대기 중인 것은 가장 최근 것만 남는다.
+concurrency:
+  group: deploy
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # 릴리스 생성
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: server-${{ github.run_number }}.${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish
+        run: >
+          dotnet publish ConsoleApp1/eden-backend/eden-backend.csproj
+          -c Release -r linux-x64 --self-contained -o publish
+
+      - name: Package
+        run: |
+          tar -czf eden-server.tgz -C publish .
+          sha256sum eden-server.tgz > eden-server.tgz.sha256
+
+      # gh 는 파일을 모두 올린 뒤에 릴리스를 공개하므로, 서버가 올리다 만 파일을 받는 일은 없다.
+      - name: Release
+        run: >
+          gh release create "$TAG" eden-server.tgz eden-server.tgz.sha256
+          --target "$GITHUB_SHA" --latest
+          --title "$TAG (${GITHUB_SHA::7})"
+          --notes "main 자동 배포 $GITHUB_SHA"
+
+      - name: Delete old releases
+        run: |
+          gh release list --limit 100 --json tagName,publishedAt \
+            --jq '[.[] | select(.tagName | startswith("server-"))] | sort_by(.publishedAt) | reverse | .[10:][].tagName' |
+          while read -r old; do
+            gh release delete "$old" --yes --cleanup-tag
+          done

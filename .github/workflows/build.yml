@@ -1,12 +1,12 @@
 name: Build
 
-# PR 과 main 이 빌드되는지 확인한다.
-# PR 은 main 과 합친 결과를 빌드하므로, 충돌 없이 합쳐져도 컴파일이 깨지는 경우를 잡는다.
+# PR 과 main, develop 이 빌드되는지 확인한다.
+# PR 은 대상 브랜치와 합친 결과를 빌드하므로, 충돌 없이 합쳐져도 컴파일이 깨지는 경우를 잡는다.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, develop]
   push:
-    branches: [main]
+    branches: [main, develop]
 
 permissions:
   contents: read

@@ -1,21 +1,12 @@
-﻿using EdenBackend.Card.Interfaces;
-using EdenBackend.InGame;
-
 namespace EdenBackend.Card.Items;
 
-public sealed class DistributionCard() : BaseCard(CardId.DistributionCard), IDistributionEffect
+/// <summary>보급. 카드 2장을 받는다.</summary>
+public sealed class DistributionCard() : BaseCard(CardId.DistributionCard)
 {
-    private const int DrawCount = 2; // 보급 1장으로 받는 카드 수
+    private const int DrawCount = 2;
 
-    public void ApplyEffect(InGamePlayer player, CardManager manager)
-    {
-        for (int i = 0; i < DrawCount; i++)
-            player.Cards.Add(manager.CreateCardByRandom());
-    }
+    public override CardTarget TargetRule => CardTarget.None;
+    public override NightStep NightStep => NightStep.Supply;
 
-    // 조건 없이 무조건 실행 가능합니다.
-    public bool CheckEffect(InGamePlayer player, CardManager manager)
-    {
-        return true;
-    }
+    public override void Apply(CardContext context) => context.Draw(DrawCount);
 }

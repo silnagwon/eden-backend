@@ -1,3 +1,4 @@
+using EdenBackend.Card;
 using EdenBackend.Core.Dto.Notification;
 using EdenBackend.Core.Dto.Request;
 using EdenBackend.Players;
@@ -106,6 +107,13 @@ internal sealed partial class Game
 
         if (_awaitingDiscard && HandOverflow(gp) == 0)
             NextTurn();
+    }
+
+    /// <summary>카드 효과로 손패가 바뀐 사람에게 각자의 손패를 보낸다.</summary>
+    private static void SendChangedHands(CardContext context)
+    {
+        foreach (var gp in context.HandChanged)
+            SendHand(gp);
     }
 
     private static void SendHand(InGamePlayer gp) => gp.Send(new HandUpdatedNotification { cards = MakeHand(gp) });

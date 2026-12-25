@@ -135,9 +135,7 @@ internal sealed partial class Game
     // 퀘스트 이벤트 발생 지점. 카드 / 피해 / 기절 처리 코드가 결과를 적용한 뒤 호출한다.
     //
     //   카드 1장 사용      → RaiseCardUsed(사용자, 카드, 대상)   (아침 사용, 밤 결과 처리 공통)
-    //   약탈로 카드를 가져옴 → 사용자.RaiseSteal(대상)           (LootCard.CheckEffect 가 true 여서 실제로 가져왔을 때만)
-    //   피해를 받음        → 대상.RaiseDamage(공격자, 피해량)
-    //   기절함            → RaiseFaints(기절자 목록)            (동시에 처리된 기절은 한 번에)
+    //   카드로 생긴 일     → RaiseCardResults(context)         (약탈 성공, 피해, 기절. CardContext 가 기록한 것)
     // ------------------------------------------------------------------
 
     /// <summary>
@@ -158,6 +156,20 @@ internal sealed partial class Game
                 break;
         }
     }
+
+    /// <summary>카드를 적용하며 생긴 일(약탈 성공, 피해, 기절)을 이벤트로 알린다. 카드 결과 알림을 보낸 뒤 호출한다.</summary>
+    private void RaiseCardResults(CardContext context)
+    {
+        foreach (var (user, target) in context.Steals)
+            user.RaiseSteal(target);
+        foreach (var (user, target, amount) in context.Damages)
+            target.RaiseDamage(user, amount);
+        RaiseFaints(FaintedPlayers(context));
+    }
+
+    /// <summary>카드로 기절한 사람. 처리 순서로 낸 사람을 짐작할 수 없도록 참가자 순서로 돌려준다.</summary>
+    private InGamePlayer[] FaintedPlayers(CardContext context) =>
+        _gamePlayers.Values.Where(context.Fainted.Contains).ToArray();
 
     /// <summary>
     /// 기절 처리 후 호출한다. 동시에 처리된 기절(밤 결과 등)은 한 번에 넘긴다.

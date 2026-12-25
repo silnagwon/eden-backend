@@ -111,7 +111,14 @@ public sealed partial class OutGameWorld(RoomTimer roomTimer) : IDisposable
             case OutGameEvent.RoomClosed e:
                 OnRoomClosed(e.Room, e.Members);
                 break;
+
+            case OutGameEvent.DrainRequested e:
+                OnDrainRequested(e.OnDrained);
+                break;
         }
+
+        // 정리 모드면 이벤트마다 다시 본다. (게임이 끝나 방 요약이 바뀌거나, 플레이어가 나갔을 수 있다)
+        CheckDrain(); // logics/OutGameWorld.Drain.cs
     }
 
     public void Stop()

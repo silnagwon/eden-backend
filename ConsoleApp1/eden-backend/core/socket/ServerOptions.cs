@@ -10,6 +10,18 @@ public sealed class ServerOptions
 
     public int Port { get; init; } = 7777;
 
+    /// <summary>
+    /// 리눅스에서 리스너에 SO_REUSEPORT 를 건다. 무중단 배포 때 새 버전이 옛 버전과 같은 포트를 함께 열기 위해서다.
+    /// 두 프로세스 모두 이 옵션을 켜고 같은 사용자로 실행되어야 한다. (deploy/README.md 참고)
+    /// </summary>
+    public bool ReusePort { get; init; } = true;
+
+    /// <summary>
+    /// 정리 모드(SIGTERM)에서 진행 중인 게임이 끝나기를 기다리는 최대 시간. 지나면 남은 게임이 있어도 종료한다.
+    /// deploy/eden@.service 의 TimeoutStopSec 은 이보다 길어야 한다.
+    /// </summary>
+    public TimeSpan DrainTimeout { get; init; } = TimeSpan.FromHours(1);
+
     /// <summary>listen backlog (accept 대기열 길이). 접속 폭주 시 SYN 드랍을 줄인다.</summary>
     public int Backlog { get; init; } = 1024;
 

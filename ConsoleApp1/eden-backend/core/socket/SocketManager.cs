@@ -14,6 +14,8 @@ namespace EdenBackend.Core.Sockets;
 public sealed class SocketManager : IDisposable
 {
     private static readonly TimeSpan HeartbeatCheckInterval = TimeSpan.FromSeconds(1);
+    private const int SolSocket = 1;    // 리눅스 SOL_SOCKET
+    private const int SoReusePort = 15; // 리눅스 SO_REUSEPORT (.NET 에 이름이 없어 값으로 건다)
 
     private readonly ServerOptions _options;
     private readonly PacketRegistry _registry;
@@ -57,6 +59,8 @@ public sealed class SocketManager : IDisposable
 
         var listener = new Socket(AddressFamily.InterNetworkV6, SocketType.Stream, ProtocolType.Tcp);
         listener.DualMode = true; // IPv4 / IPv6 동시 수용
+        if (_options.ReusePort && OperatingSystem.IsLinux())
+            listener.SetRawSocketOption(SolSocket, SoReusePort, BitConverter.GetBytes(1)); // Bind 전에 걸어야 한다
         listener.Bind(new IPEndPoint(IPAddress.IPv6Any, _options.Port));
         listener.Listen(_options.Backlog);
         _listener = listener;
@@ -85,6 +89,10 @@ public sealed class SocketManager : IDisposable
             }
             catch (OperationCanceledException) { break; }
             catch (ObjectDisposedException) { break; }
+            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.OperationAborted)
+            {
+                break; // StopAccepting 으로 리스너를 닫았다
+            }
             catch (SocketException ex)
             {
                 // 핸드셰이크 도중 끊긴 연결 등 일시적 오류. 리스너는 계속 돈다.
@@ -213,6 +221,16 @@ public sealed class SocketManager : IDisposable
         byte[] frame = _registry.Serialize(packet);
         foreach (var session in _sessions.Values)
             session.SendFrame(frame);
+    }
+
+    /// <summary>
+    /// 새 접속을 그만 받는다. 이미 연결된 세션은 그대로 둔다. (정리 모드)
+    /// 같은 포트를 연 새 버전이 있으면 이후 접속은 모두 그쪽으로 간다.
+    /// </summary>
+    public void StopAccepting()
+    {
+        _listener?.Dispose(); // accept 루프는 ObjectDisposedException 으로 끝난다
+        Console.WriteLine("[SocketManager] stopped accepting new connections");
     }
 
     public void Stop()

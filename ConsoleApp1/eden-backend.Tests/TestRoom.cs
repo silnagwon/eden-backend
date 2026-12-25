@@ -158,9 +158,11 @@ public sealed class TestRoom : IDisposable
         _handle(new RoomEvent.PlayerPacket(_players[playerId], packet));
 
     /// <summary>카드 한 장을 손패에 넣고 그 InstanceId 를 돌려준다.</summary>
-    public uint GiveCard(uint playerId, CardId cardId)
+    public uint GiveCard(uint playerId, CardId cardId) => GiveCard(playerId, new CardManager().CreateCard(cardId));
+
+    /// <summary>직접 만든 카드를 손패에 넣고 그 InstanceId 를 돌려준다.</summary>
+    public uint GiveCard(uint playerId, BaseCard card)
     {
-        var card = new CardManager().CreateCard(cardId);
         card.InstanceId = _nextCardId++;
         this[playerId].Cards.Add(card);
         return card.InstanceId;
@@ -168,9 +170,13 @@ public sealed class TestRoom : IDisposable
 
     /// <summary>카드를 쥐여 주고 바로 밤 카드로 제출한다.</summary>
     public void SubmitAtNight(uint playerId, CardId cardId, uint targetId = 0) =>
+        SubmitAtNight(playerId, new CardManager().CreateCard(cardId), targetId);
+
+    /// <summary>직접 만든 카드를 쥐여 주고 바로 밤 카드로 제출한다.</summary>
+    public void SubmitAtNight(uint playerId, BaseCard card, uint targetId = 0) =>
         Send(playerId, new UseCardNightRequest
         {
-            cardDatas = [new CardData { cardInstanceId = GiveCard(playerId, cardId), targetPlayerId = targetId }],
+            cardDatas = [new CardData { cardInstanceId = GiveCard(playerId, card), targetPlayerId = targetId }],
         });
 
     /// <summary>아직 제출하지 않은 사람은 모두 안 내는 것으로 하고 밤을 끝낸다. 밤 결과를 돌려준다.</summary>

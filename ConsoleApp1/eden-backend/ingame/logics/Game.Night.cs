@@ -1,5 +1,4 @@
 using EdenBackend.Card;
-using EdenBackend.Card.Interfaces;
 using EdenBackend.Core.Dto.Notification;
 using EdenBackend.Core.Dto.Request;
 using EdenBackend.Core.Dto.Response;
@@ -15,17 +14,15 @@ namespace EdenBackend.InGame;
 ///   조사   : 경찰은 카드를 내는 대신 손패 1장을 버리고 1명을 조사할 수 있다. 둘 중 하나만 가능하다.
 ///            결과(마피아 여부)는 본인에게만 바로 알린다.
 ///   처리   : EndNight 가 ResolveNight 를 호출한다. 동시에 낸 것으로 보고 아래 순서로 적용한다.
-///            방어 → 약탈 → 보급 → 회복 → 공격 → 기절
+///            방어 → 약탈 → 보급 → 회복 → 공격 → 기절   (순서는 NightStep, 효과는 각 카드의 Apply)
 ///            (같은 밤에 기절해도 낸 카드는 적용된다. 같은 종류끼리는 제출한 순서,
 ///             단 공격은 마피아가 먼저라 방어가 마피아의 공격부터 막는다)
-///   공개   : 효과와 대상만 전원에게 알린다. 낸 사람은 알리지 않는다.
+///   공개   : 효과와 대상만 전원에게 알린다. 낸 사람은 알리지 않는다. (무엇을 공개하는지는 CardContext 참고)
 ///
 /// 처리 전에 게임에서 나간 사람이 낸 카드는 버린다. 대상이 나갔으면 효과 없이 사용한 것으로만 센다.
 /// </summary>
 internal sealed partial class Game
 {
-    private const int DoctorSavedHp = 1; // 의사 패시브로 기절을 면했을 때 남는 체력
-
     private readonly record struct NightSubmission(InGamePlayer User, BaseCard Card, InGamePlayer? Target);
 
     private readonly List<NightSubmission> _nightCards = new(); // 이번 밤에 제출된 카드 (제출 순서)
@@ -88,107 +85,34 @@ internal sealed partial class Game
         var submissions = _nightCards.Where(s => IsInGame(s.User)).ToArray();
         _nightCards.Clear();
 
-        var standing = _gamePlayers.Values.Where(gp => gp.IsStanding).ToArray(); // 처리 전에 서 있던 사람
-        var effects = new List<NightEffect>();
-        var handChanged = new HashSet<InGamePlayer>();
-        var steals = new List<NightSubmission>(); // 성공한 약탈
-
-        foreach (var s in submissions)
-            if (s.Card is IDefenseEffect defense && defense.CheckEffect(s.User))
-                defense.ApplyEffect(s.User); // 결과에 넣지 않는다. 대상이 곧 낸 사람이라 정체가 드러난다
-
-        foreach (var s in submissions)
-        {
-            if (s.Card is not ILootEffect loot || s.Target is not { } target || !IsInGame(target))
-                continue;
-            if (!loot.CheckEffect(s.User, target, _cardManager))
-                continue; // 빼앗을 카드가 없음
-
-            loot.ApplyEffect(s.User, target, _cardManager);
-            handChanged.Add(s.User);
-            handChanged.Add(target);
-            effects.Add(MakeEffect(NightEffectType.Looted, target));
-            steals.Add(s);
-        }
-
-        foreach (var s in submissions)
-        {
-            if (s.Card is not IDistributionEffect distribution || !distribution.CheckEffect(s.User, _cardManager))
-                continue;
-
-            distribution.ApplyEffect(s.User, _cardManager); // 방어와 같은 이유로 결과에 넣지 않는다
-            handChanged.Add(s.User);
-        }
-
-        // 회복이 공격보다 먼저다. 체력 1 인 사람이 회복과 공격을 함께 받으면 버틴다.
-        var savedByDoctor = new HashSet<InGamePlayer>();
-        foreach (var s in submissions)
-        {
-            if (s.Card.CardType != CardType.Heal || s.Target is not { } target || !IsInGame(target))
-                continue;
-
-            int before = target.Hp;
-            ((IPhaseStatApplier)s.Card).ApplyStat(s.User, target, GamePhase.Night);
-            effects.Add(MakeEffect(NightEffectType.Healed, target, target.Hp - before));
-            if (s.User.Job == PlayerJob.DOCTOR)
-                savedByDoctor.Add(target);
-        }
-
         // 방어는 첫 공격만 막으므로, 마피아의 공격을 먼저 처리해 우선으로 막게 한다. (정렬은 제출 순서를 유지한다)
-        foreach (var s in submissions.OrderBy(s => s.User.Job == PlayerJob.MAFIA ? 0 : 1))
+        var context = new CardContext(GamePhase.Night, _cardManager);
+        foreach (var s in submissions
+                     .OrderBy(s => s.Card.NightStep)
+                     .ThenBy(s => s.Card.CanBeBlocked && s.User.Job == PlayerJob.MAFIA ? 0 : 1))
         {
-            if (s.Card.CardType == CardType.Attack && s.Target is { } target && IsInGame(target))
-                effects.Add(ApplyNightAttack(s.User, s.Card, target, savedByDoctor.Contains(target)));
+            if (s.Target is { } target && !IsInGame(target))
+                continue; // 대상이 나갔다. 효과 없이 사용한 것으로만 센다
+            context.Apply(s.Card, s.User, s.Target);
         }
 
-        var fainted = standing.Where(gp => !gp.IsStanding).ToArray();
-        foreach (var gp in fainted)
-            gp.AddFaint();
-
-        foreach (var gp in handChanged)
-            SendHand(gp);
+        SendChangedHands(context);
         Broadcast(new NightResultNotification
         {
             round = (uint)_round,
             cycle = (uint)_cycle,
             // 처리(제출) 순서로 낸 사람을 짐작할 수 없도록 정렬한다
-            effects = effects.OrderBy(e => e.type).ThenBy(e => e.targetPlayerId).ThenBy(e => e.amount).ToArray(),
-            faintedPlayerIds = fainted.Select(gp => gp.Id).ToArray(),
+            effects = context.Effects.OrderBy(e => e.type).ThenBy(e => e.targetPlayerId).ThenBy(e => e.amount).ToArray(),
+            faintedPlayerIds = FaintedPlayers(context).Select(gp => gp.Id).ToArray(),
             hps = MakeHps(), // Game.cs
         });
 
         // 퀘스트 달성 알림이 밤 결과보다 먼저 가지 않도록 마지막에 발생시킨다.
         foreach (var s in submissions)
             RaiseCardUsed(s.User, s.Card, s.Target);
-        foreach (var s in steals)
-            s.User.RaiseSteal(s.Target!);
-        RaiseFaints(fainted);
-    }
-
-    private static NightEffect ApplyNightAttack(InGamePlayer user, BaseCard card, InGamePlayer target, bool savedByDoctor)
-    {
-        bool guarded = target.GuardCount > 0;
-        int before = target.Hp;
-        ((IPhaseStatApplier)card).ApplyStat(user, target, GamePhase.Night); // 방어가 있으면 소모하고 막힌다
-        if (guarded)
-            return MakeEffect(NightEffectType.AttackBlocked, target);
-
-        if (savedByDoctor && !target.IsStanding)
-            target.Hp = DoctorSavedHp; // 의사 패시브: 의사의 회복을 받은 밤에는 기절하지 않는다
-
-        int damage = before - target.Hp;
-        if (damage > 0)
-            target.RaiseDamage(user, damage);
-        return MakeEffect(NightEffectType.Attacked, target, damage);
+        RaiseCardResults(context);
     }
 
     /// <summary>제출한 뒤 게임에서 나가지 않았는지.</summary>
     private bool IsInGame(InGamePlayer gp) => _gamePlayers.ContainsKey(gp.Id);
-
-    private static NightEffect MakeEffect(NightEffectType type, InGamePlayer target, int amount = 0) => new()
-    {
-        type = type,
-        targetPlayerId = target.Id,
-        amount = (uint)amount,
-    };
 }

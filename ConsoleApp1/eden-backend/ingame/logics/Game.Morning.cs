@@ -1,5 +1,4 @@
 using EdenBackend.Card;
-using EdenBackend.Card.Interfaces;
 using EdenBackend.Core.Dto.Notification;
 using EdenBackend.Core.Dto.Request;
 using EdenBackend.Core.Dto.Response;
@@ -40,9 +39,9 @@ internal sealed partial class Game
         if (!TryReadMorningUses(gp, req.cardDatas, out var uses))
             return; // 잘못된 요청. 카드도 턴도 그대로 둔다
 
-        var handChanged = new HashSet<InGamePlayer> { gp };
+        var context = new CardContext(GamePhase.Morning, _cardManager);
+        context.HandChanged.Add(gp);
         var notifications = new List<MorningCardUsedNotification>();
-        var stolenFrom = new List<InGamePlayer>();
         MorningCardUse? attack = null;
 
         foreach (var use in uses)
@@ -50,29 +49,10 @@ internal sealed partial class Game
 
         foreach (var use in uses)
         {
-            switch (use.Card)
-            {
-                case ILootEffect loot:
-                    if (!loot.CheckEffect(gp, use.Target!, _cardManager))
-                        break; // 빼앗을 카드가 없음. 손패 수는 비공개라 거절하지 않고 사용한 것으로 친다
-                    loot.ApplyEffect(gp, use.Target!, _cardManager);
-                    handChanged.Add(use.Target!);
-                    stolenFrom.Add(use.Target!);
-                    break;
-
-                case IDistributionEffect distribution:
-                    if (distribution.CheckEffect(gp, _cardManager))
-                        distribution.ApplyEffect(gp, _cardManager);
-                    break;
-
-                case IPhaseStatApplier when use.Card.CardType == CardType.Attack:
-                    attack = use; // 나머지 카드를 모두 처리한 뒤 대상의 반응을 기다린다
-                    break;
-
-                case IPhaseStatApplier heal:
-                    heal.ApplyStat(gp, use.Target!, GamePhase.Morning);
-                    break;
-            }
+            if (use.Card.CanBeBlocked)
+                attack = use; // 나머지 카드를 모두 처리한 뒤 대상의 반응을 기다린다
+            else
+                context.Apply(use.Card, gp, use.Target); // 효과가 없었어도(빼앗을 카드가 없는 약탈 등) 사용한 것으로 친다
 
             notifications.Add(new MorningCardUsedNotification
             {
@@ -83,16 +63,14 @@ internal sealed partial class Game
             });
         }
 
-        foreach (var changed in handChanged)
-            SendHand(changed);
+        SendChangedHands(context);
         foreach (var notification in notifications)
             Broadcast(notification);
 
         // 퀘스트 달성 알림이 카드 사용 알림보다 먼저 가지 않도록 뒤에 발생시킨다. 공격은 막혀도 1회로 센다.
         foreach (var use in uses)
             RaiseCardUsed(gp, use.Card, use.Target);
-        foreach (var target in stolenFrom)
-            gp.RaiseSteal(target);
+        RaiseCardResults(context);
 
         if (attack is { } a)
             WaitForGuard(gp, a.Target!, a.Card);
@@ -111,9 +89,9 @@ internal sealed partial class Game
         {
             if (data == null || user.FindCard(data.cardInstanceId) is not { } card)
                 return false;
-            if (card.CardType == CardType.Defense || uses.Exists(u => u.Card == card))
+            if (card.BlocksAttack || uses.Exists(u => u.Card == card))
                 return false;
-            if (card.CardType == CardType.Attack && uses.Exists(u => u.Card.CardType == CardType.Attack))
+            if (card.CanBeBlocked && uses.Exists(u => u.Card.CanBeBlocked))
                 return false;
             if (!TryGetCardTarget(user, card, data.targetPlayerId, out var target))
                 return false;
@@ -147,7 +125,7 @@ internal sealed partial class Game
         }
 
         var gp = attack.Target;
-        if (gp.FindCard(req.cardInstanceId) is not { CardType: CardType.Defense } card)
+        if (gp.FindCard(req.cardInstanceId) is not { BlocksAttack: true } card)
             return; // 가지고 있지 않거나 방어 카드가 아님. 시간 안에 다시 보낼 수 있다
 
         gp.Cards.Remove(card);
@@ -163,15 +141,11 @@ internal sealed partial class Game
             return;
 
         var target = attack.Target;
-        int before = target.Hp;
+        var context = new CardContext(GamePhase.Morning, _cardManager);
         if (!blocked)
-            ((IPhaseStatApplier)attack.Card).ApplyStat(attack.Attacker, target, GamePhase.Morning);
+            context.Apply(attack.Card, attack.Attacker, target);
 
-        int damage = before - target.Hp;
-        bool fainted = before > 0 && !target.IsStanding;
-        if (fainted)
-            target.AddFaint();
-
+        SendChangedHands(context);
         Broadcast(new MorningAttackResultNotification
         {
             attackerId = attack.Attacker.Id,
@@ -180,10 +154,7 @@ internal sealed partial class Game
             targetHp = (uint)target.Hp,
         });
 
-        if (damage > 0)
-            target.RaiseDamage(attack.Attacker, damage);
-        if (fainted)
-            RaiseFaints([target]);
+        RaiseCardResults(context);
 
         EndTurnAfterCards();
     }

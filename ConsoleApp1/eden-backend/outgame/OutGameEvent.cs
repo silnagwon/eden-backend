@@ -34,4 +34,9 @@ public abstract record OutGameEvent
 
     /// <summary>방이 닫힘 (제거 / 빈 방). 남은 멤버의 player.Room 을 해제하고 목록에서 뺀다.</summary>
     public sealed record RoomClosed(Room Room, IReadOnlyList<Player> Members) : OutGameEvent;
+
+    // ---- 서버 → OutGame ----
+
+    /// <summary>정리 모드 시작. 게임 중이 아닌 플레이어를 내보내고, 모두 나가면 OnDrained 를 한 번 부른다.</summary>
+    public sealed record DrainRequested(Action OnDrained) : OutGameEvent;
 }

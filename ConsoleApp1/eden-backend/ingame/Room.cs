@@ -1,3 +1,4 @@
+using EdenBackend.Card;
 using EdenBackend.Core.Dto;
 using EdenBackend.Core.Dto.Notification;
 using EdenBackend.Core.Dto.Request;
@@ -10,13 +11,12 @@ using EdenBackend.Players;
 namespace EdenBackend.InGame;
 
 /// <summary>
-/// 방. 대기실부터 게임 진행까지 방에 관한 모든 상태와 처리를 방 액터가 가진다. (lock 없음)
+/// 방. 멤버와 대기실을 맡고, 게임 진행은 게임마다 새로 만드는 <see cref="Game" /> 에 맡긴다. 모두 방 액터에서 실행된다. (lock 없음)
 ///
 ///   설정 (Id, 이름, 인원, 직업 수, 비밀번호) : 생성 후 불변. 어디서든 읽어도 된다.
-///   그 외 전부 (멤버, 방장, 준비, 진행, 게임)   : 방 액터 전용.
+///   그 외 전부 (멤버, 방장, 준비, 게임)        : 방 액터 전용.
 ///     대기실 처리 : logics/Room.Lobby.cs
-///     게임 진행   : logics/Room.Game.cs
-///     재동기화    : logics/Room.Sync.cs
+///     게임 진행   : Game.cs, logics/Game.*.cs
 ///
 /// OutGame 과는 이벤트로만 주고받는다.
 ///   OutGame → 방 : RoomEvent (Created, Join, Leave, ProfileChanged, PlayerPacket)
@@ -52,7 +52,10 @@ public sealed partial class Room : Actor<RoomEvent>
 
     private readonly List<Member> _members = new(MaxPlayersLimit); // 입장 순서
     private Player _owner;
-    private bool _isPlaying;
+    private Game? _game; // 진행 중인 게임. 대기 중이면 null
+    private readonly CardManager _cardManager = new(); // 방에서 게임을 여러 번 해도 카드 InstanceId 가 겹치지 않도록 방이 들고 있는다
+
+    private bool IsPlaying => _game != null;
 
     public bool Closed
     {
@@ -121,7 +124,7 @@ public sealed partial class Room : Actor<RoomEvent>
                 OnPlayerPacket(e.Player, e.Packet);
                 break;
             case RoomEvent.Tick:
-                OnTick();
+                _game?.Tick();
                 break;
         }
     }
@@ -134,7 +137,7 @@ public sealed partial class Room : Actor<RoomEvent>
 
     private Member? FindMember(uint playerId) => _members.Find(m => m.Player.Id == playerId);
 
-    private void Broadcast(IPacket packet)
+    internal void Broadcast(IPacket packet)
     {
         foreach (var member in _members)
             member.Player.Send(packet);
@@ -154,8 +157,7 @@ public sealed partial class Room : Actor<RoomEvent>
     private void Close()
     {
         Closed = true;
-        _isPlaying = false;
-        _tickManager.Clear();
+        _game = null;
         var players = _members.Select(m => m.Player).ToArray();
         _members.Clear();
         _outGame.Post(new OutGameEvent.RoomClosed(this, players));
@@ -170,7 +172,7 @@ public sealed partial class Room : Actor<RoomEvent>
         memberCount = (uint)_members.Count,
         maxPlayers = (uint)MaxPlayers,
         hasPassword = HasPassword,
-        isPlaying = _isPlaying,
+        isPlaying = IsPlaying,
     };
 
     private RoomStateNotification ToStateNotification() => new()
@@ -186,7 +188,7 @@ public sealed partial class Room : Actor<RoomEvent>
             doctorCount = (uint)DoctorCount,
         },
         hasPassword = HasPassword,
-        isPlaying = _isPlaying,
+        isPlaying = IsPlaying,
         members = _members.Select(m => new RoomMemberInfo
         {
             playerId = m.Player.Id,

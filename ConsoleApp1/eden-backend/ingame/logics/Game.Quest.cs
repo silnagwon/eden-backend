@@ -13,7 +13,7 @@ namespace EdenBackend.InGame;
 ///                 달성하면 OnQuestCompleted → 달성 기록, 본인에게 즉시 알림
 ///   라운드 종료 : OnRoundEnd 발생(끝나야 판정되는 퀘스트) → 점수 적용 → 달성 내역 전체 공개 → 퀘스트 해제
 /// </summary>
-public sealed partial class Room
+internal sealed partial class Game
 {
     // ---- 라운드 상태 (방 액터 전용) ----
     /// <summary>
@@ -24,27 +24,26 @@ public sealed partial class Room
 
     private readonly List<CompletedQuest> _roundCompleted = new();
     private bool _roundHadFaint;
-    private QuestContext? _questContext;
+    private readonly QuestContext _questContext;
 
-    /// <summary>퀘스트에 넘기는 방 정보. 방 액터 전용이라 Complete 를 바로 처리한다.</summary>
-    private sealed class QuestContext(Room room) : IQuestContext
+    /// <summary>퀘스트에 넘기는 게임 정보. 방 액터 전용이라 Complete 를 바로 처리한다.</summary>
+    private sealed class QuestContext(Game game) : IQuestContext
     {
-        public IReadOnlyCollection<InGamePlayer> Players => room._gamePlayers.Values;
+        public IReadOnlyCollection<InGamePlayer> Players => game._gamePlayers.Values;
         public Random Random => System.Random.Shared;
 
         public void Complete(IQuest quest)
         {
             if (quest.Owner is { } owner)
-                room.OnQuestCompleted(new CompletedQuest(quest.Type, quest.BonusScore, owner));
+                game.OnQuestCompleted(new CompletedQuest(quest.Type, quest.BonusScore, owner));
         }
     }
 
-    /// <summary>라운드 시작 시 (직업 배정 후) Room.Game 의 StartRound 가 호출한다.</summary>
+    /// <summary>라운드 시작 시 (직업 배정 후) StartRound 가 호출한다.</summary>
     private void AssignRoundQuests()
     {
         _roundCompleted.Clear();
         _roundHadFaint = false;
-        _questContext ??= new QuestContext(this);
 
         // 직업은 StartRound 의 AssignRoundJobs 에서 먼저 배정된다. (진영에 맞는 퀘스트만 배정되도록)
         // 전원 InGamePlayer 가 준비된 뒤 배정한다. (TargetFaint 가 다른 플레이어 중에서 대상을 고름)
@@ -64,7 +63,7 @@ public sealed partial class Room
     }
 
     /// <summary>
-    /// 라운드 정산. Room.Game 의 SettleRound 가 3사이클이 끝난 뒤 호출한다.
+    /// 라운드 정산. SettleRound 가 3사이클이 끝난 뒤 호출한다.
     /// 메인퀘 승패 판정 → 서브퀘 점수 → 팀 보너스 순으로 적용하고 결과를 공개한 뒤,
     /// 우승자 Id 를 반환한다. (없으면 빈 배열 → 다음 라운드)
     /// </summary>
@@ -108,7 +107,7 @@ public sealed partial class Room
         {
             winnerTeam = winnerTeam,
             quests = results.ToArray(),
-            scores = MakeScores(), // logics/Room.Game.cs
+            scores = MakeScores(), // Game.cs
         });
 
         foreach (var gp in _gamePlayers.Values)
@@ -121,7 +120,7 @@ public sealed partial class Room
 
     private void OnQuestCompleted(CompletedQuest e)
     {
-        if (!_isPlaying || !_gamePlayers.ContainsKey(e.Player.Id))
+        if (!_gamePlayers.ContainsKey(e.Player.Id))
             return;
 
         _roundCompleted.Add(e);

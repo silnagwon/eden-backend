@@ -9,7 +9,7 @@ using EdenBackend.Players;
 namespace EdenBackend.InGame;
 
 /// <summary>
-/// 대기실 처리 (입장, 퇴장, 준비, 시작, 강퇴, 제거, 채팅). 모두 방 액터에서 실행된다.
+/// 대기실 처리 (입장, 퇴장, 준비, 시작, 강퇴, 제거, 채팅)와 게임으로의 연결. 모두 방 액터에서 실행된다.
 ///
 /// 순서 규칙: OutGame 에 알릴 것(소속 해제, 방 닫힘)을 먼저 Post 하고, 클라 응답은 그 뒤에 보낸다.
 /// 클라가 응답을 받고 곧바로 다음 요청(다른 방 참가, 목록 조회)을 보내도 OutGame 이 이미 반영한 상태가 되게 하기 위함.
@@ -29,7 +29,7 @@ public sealed partial class Room
         Result result;
         if (Closed) result = Result.RoomNotFound;
         else if (FindMember(player) != null) result = Result.AlreadyInRoom;
-        else if (_isPlaying) result = Result.GameInProgress;
+        else if (IsPlaying) result = Result.GameInProgress;
         else if (!CheckPassword(password)) result = Result.WrongPassword;
         else if (_members.Count >= MaxPlayers) result = Result.RoomFull;
         else
@@ -72,11 +72,11 @@ public sealed partial class Room
         if (respond)
             player.Send(new ExitRoomResponse { result = Result.Ok });
 
-        if (_isPlaying)
+        if (_game != null)
         {
-            Eliminate(player, reason);
-            if (!_isPlaying)
-                return; // 탈락으로 게임이 끝났으면 EndGame 이 이미 상태를 보냄
+            _game.Eliminate(player, reason);
+            if (_game == null)
+                return; // 탈락으로 게임이 끝났으면 OnGameEnded 가 이미 상태를 보냄
         }
 
         BroadcastState();
@@ -122,14 +122,15 @@ public sealed partial class Room
             case KickRequest req: OnKick(player, req); break;
             case RemoveRoomRequest req: OnRemoveRoom(player, req); break;
             case ChatRequest req: OnChat(member, req); break;
-            default: OnGamePacket(player, packet); break; // logics/Room.Game.cs
+            case SynchronizeStateRequest: OnSynchronizeState(player); break;
+            default: _game?.OnPacket(player, packet); break; // 게임 행동. 대기 중이면 버림
         }
     }
 
     private void OnReady(Member member, ReadyRequest req)
     {
         Result result;
-        if (_isPlaying) result = Result.GameInProgress;
+        if (IsPlaying) result = Result.GameInProgress;
         else if (member.Player == _owner) result = Result.InvalidState; // 방장은 준비 대상이 아님
         else
         {
@@ -147,11 +148,11 @@ public sealed partial class Room
         Result result;
         if (req.roomId != Id) result = Result.NotInRoom;
         else if (player != _owner) result = Result.NotOwner;
-        else if (_isPlaying) result = Result.GameInProgress;
+        else if (IsPlaying) result = Result.GameInProgress;
         else if ((result = CanStart()) == Result.Ok)
         {
             player.Send(new StartGameResponse { result = Result.Ok });
-            StartGame(); // logics/Room.Game.cs
+            StartGame();
             return;
         }
 
@@ -167,11 +168,47 @@ public sealed partial class Room
         return Result.Ok;
     }
 
+    /// <summary>게임을 새로 만들어 시작한다. 시작 알림 → 방 상태 → 첫 라운드 순으로 보낸다.</summary>
+    private void StartGame()
+    {
+        _game = new Game(this, _members.Select(m => m.Player), _cardManager);
+
+        Broadcast(new GameStartedNotification
+        {
+            roomId = Id,
+            playerIds = _members.Select(m => m.Player.Id).ToArray(),
+        });
+        BroadcastState();
+
+        _game.Start();
+    }
+
+    /// <summary>게임이 끝나면 Game 이 호출한다. 같은 멤버로 대기실로 돌아가고 준비는 초기화한다.</summary>
+    internal void OnGameEnded()
+    {
+        _game = null;
+        foreach (var member in _members)
+            member.IsReady = false;
+
+        BroadcastState();
+    }
+
+    /// <summary>대기 중에도 답한다. 클라가 게임 종료를 놓쳤으면 game = null 로 알 수 있다.</summary>
+    private void OnSynchronizeState(Player player)
+    {
+        player.Send(ToStateNotification());
+        player.Send(new SynchronizeStateResponse
+        {
+            result = Result.Ok,
+            game = _game?.MakeState(player.Id),
+        });
+    }
+
     private void OnKick(Player player, KickRequest req)
     {
         Result result;
         if (player != _owner) result = Result.NotOwner;
-        else if (_isPlaying) result = Result.GameInProgress;
+        else if (IsPlaying) result = Result.GameInProgress;
         else if (req.targetPlayerId == player.Id) result = Result.CannotKickSelf;
         else if (FindMember(req.targetPlayerId) is not { } target) result = Result.TargetNotFound;
         else
@@ -192,7 +229,7 @@ public sealed partial class Room
         Result result;
         if (req.roomId != Id) result = Result.NotInRoom;
         else if (player != _owner) result = Result.NotOwner;
-        else if (_isPlaying) result = Result.GameInProgress;
+        else if (IsPlaying) result = Result.GameInProgress;
         else
         {
             var others = _members.Select(m => m.Player).Where(p => p != player).ToArray();
@@ -215,14 +252,9 @@ public sealed partial class Room
         if (message.Length > ChatMaxLength)
             return;
 
-        InGamePlayer? gp = null;
-        if (_isPlaying && !_gamePlayers.TryGetValue(member.Player.Id, out gp))
-            return; // 게임 중인데 참가자가 아님 (탈락 직후 도착 등)
-
-        if (ResolveChatChannel(gp) is not { } channel)
-            return; // 지금은 채팅할 수 없음 (밤의 생존 비마피아)
-
-        gp?.RaiseChatting(message);
+        var channel = ChatChannel.All; // 대기실
+        if (_game != null && !_game.TryChat(member.Player.Id, message, out channel))
+            return; // 지금은 채팅할 수 없음
 
         var notify = new ChatNotification
         {
@@ -232,34 +264,7 @@ public sealed partial class Room
             message = message,
         };
         foreach (var m in _members)
-            if (CanReceiveChat(m, channel))
+            if (_game == null || _game.CanReceiveChat(m.Player.Id, channel))
                 m.Player.Send(notify);
-    }
-
-    /// <summary>
-    /// 보낸 사람이 지금 쓸 수 있는 채널. 못 쓰면 null. (규칙은 <see cref="ChatChannel" /> 참고)
-    ///   대기실                    : All
-    ///   기절자 (페이즈 무관)       : Fainted   (기절한 마피아도 마피아 채팅에서 빠진다)
-    ///   생존자, 아침 / 페이즈 사이 : All
-    ///   생존자, 밤                 : 마피아면 Mafia, 아니면 불가
-    /// </summary>
-    private ChatChannel? ResolveChatChannel(InGamePlayer? sender)
-    {
-        if (sender == null) return ChatChannel.All; // 대기실
-        if (!sender.IsStanding) return ChatChannel.Fainted;
-        if (_phase != GamePhase.Night) return ChatChannel.All;
-        return sender.Job == PlayerJob.MAFIA ? ChatChannel.Mafia : null;
-    }
-
-    /// <summary>기절자는 생존자 채팅(All, Mafia)도 볼 수 있다. 기절자 채팅은 기절자만 본다.</summary>
-    private bool CanReceiveChat(Member member, ChatChannel channel)
-    {
-        if (channel == ChatChannel.All)
-            return true;
-        if (!_gamePlayers.TryGetValue(member.Player.Id, out var gp))
-            return false;
-        if (!gp.IsStanding)
-            return true; // 기절자: Fainted, Mafia 모두 받음
-        return channel == ChatChannel.Mafia && gp.Job == PlayerJob.MAFIA;
     }
 }

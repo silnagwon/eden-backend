@@ -5,7 +5,7 @@ using EdenBackend.InGame;
 
 namespace EdenBackend.Tests;
 
-/// <summary>아침 턴, 카드 사용, 방어. (Room.Morning.cs, Room.Game.cs)</summary>
+/// <summary>아침 턴, 카드 사용, 방어. (Game.Morning.cs, Game.cs)</summary>
 public sealed class MorningTests : IDisposable
 {
     private const int TurnSeconds = 20;

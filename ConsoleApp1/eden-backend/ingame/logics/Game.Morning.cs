@@ -15,11 +15,11 @@ namespace EdenBackend.InGame;
 ///          요청 전체를 먼저 검사하고, 하나라도 잘못됐으면 아무것도 적용하지 않는다. (턴 유지, 다시 보낼 수 있음)
 ///   공격 : 대상의 반응을 기다렸다가 적용한다. 기다리는 동안 턴 시간은 멈추고, 턴도 넘어가지 않는다.
 ///          방어 카드를 내면 막히고, 방어하지 않거나 시간이 지나면 피해를 받는다.
-///   종료 : 손패가 상한을 넘으면 버리기를 요구하고, 아니면 턴을 넘긴다. (logics/Room.Hand.cs)
+///   종료 : 손패가 상한을 넘으면 버리기를 요구하고, 아니면 턴을 넘긴다. (logics/Game.Hand.cs)
 ///
 /// 아침의 카드 사용은 공개라서 누가 무엇을 누구에게 썼는지 전원에게 알린다.
 /// </summary>
-public sealed partial class Room
+internal sealed partial class Game
 {
     private const int GuardReactionSeconds = 3; // 방어 반응 대기 시간 [초안]
 
@@ -127,7 +127,7 @@ public sealed partial class Room
     /// <summary>대상에게 방어할지 묻고 기다린다. 그동안 턴 시간은 멈춘다.</summary>
     private void WaitForGuard(InGamePlayer attacker, InGamePlayer target, BaseCard card)
     {
-        int turnSecondsLeft = SecondsLeft(_phaseTimer); // logics/Room.Sync.cs
+        int turnSecondsLeft = SecondsLeft(_phaseTimer); // logics/Game.Sync.cs
         CancelPhaseTimer();
 
         var timer = _tickManager.Invoke(GuardReactionSeconds, () => ResolvePendingAttack(blocked: false));

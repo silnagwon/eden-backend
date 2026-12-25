@@ -15,7 +15,7 @@ namespace EdenBackend.InGame;
 ///
 /// 카드는 공용 덱 없이 매번 무작위로 생성한다. (CardManager.CreateCardByRandom)
 /// </summary>
-public sealed partial class Room
+internal sealed partial class Game
 {
     private const int StartingHandSize = 4;
     private const int DrawPerTurn = 2;

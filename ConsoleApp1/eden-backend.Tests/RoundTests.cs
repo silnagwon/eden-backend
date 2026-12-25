@@ -6,7 +6,7 @@ using EdenBackend.InGame.Quests;
 
 namespace EdenBackend.Tests;
 
-/// <summary>라운드 시작, 점수 정산, 다음 라운드, 우승. (Room.Game.cs, Room.Quest.cs)</summary>
+/// <summary>라운드 시작, 점수 정산, 다음 라운드, 우승. (Game.cs, Game.Quest.cs)</summary>
 public sealed class RoundTests : IDisposable
 {
     private readonly TestRoom _room = TestRoom.AtNight();

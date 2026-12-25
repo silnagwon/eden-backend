@@ -44,6 +44,7 @@ public sealed class PacketRegistry
             .Register<ReadyRequest>(Out, (ushort)RequestIds.Ready)
             .Register<KickRequest>(Out, (ushort)RequestIds.Kick)
             .Register<HeartbeatRequest>(Out, (ushort)RequestIds.Heartbeat)
+            .Register<ResumeSessionRequest>(Out, (ushort)RequestIds.ResumeSession)
 
             .Register<UseCardMorningRequest>(In, (ushort)RequestIds.UseCardMorning)
             .Register<GuardAttackMorningRequest>(In, (ushort)RequestIds.GuardAttackMorning)
@@ -67,6 +68,7 @@ public sealed class PacketRegistry
             .Register<ReadyResponse>(Out, (ushort)ResponseIds.Ready)
             .Register<KickResponse>(Out, (ushort)ResponseIds.Kick)
             .Register<HeartbeatResponse>(Out, (ushort)ResponseIds.Heartbeat)
+            .Register<ResumeSessionResponse>(Out, (ushort)ResponseIds.ResumeSession)
 
             .Register<SynchronizeStateResponse>(In, (ushort)ResponseIds.SynchronizeState)
 

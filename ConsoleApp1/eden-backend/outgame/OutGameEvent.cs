@@ -15,6 +15,9 @@ public abstract record OutGameEvent
     /// <summary>소켓 접속.</summary>
     public sealed record PlayerConnected(Player Player) : OutGameEvent;
 
+    // 연결 중단 직전의 방 생성/나가기 요청을 처리한 뒤 현재 방 번호를 돌려준다.
+    public sealed record SessionOpened(Player Player, Session Connection, byte[] Ticket) : OutGameEvent;
+
     /// <summary>소켓 종료. 이 플레이어의 마지막 이벤트.</summary>
     public sealed record PlayerDisconnected(Player Player) : OutGameEvent;
 

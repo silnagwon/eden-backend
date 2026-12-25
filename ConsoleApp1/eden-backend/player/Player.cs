@@ -15,7 +15,7 @@ namespace EdenBackend.Players;
 ///   target = InGame  → 지금 속한 방의 이벤트 큐 (방이 없으면 버림)
 /// 
 /// 스레드 소유권
-///   Id, Session          : 불변
+///   Id는 불변. Session은 복귀 시에만 SocketManager가 교체한다.
 ///   Nickname, ColorId, FaceId, HatId : OutGame 스레드 전용 (방 액터는 <see cref="MemberProfile" /> 스냅샷을 씀)
 ///   JoinId               : OutGame 스레드 전용 (방 액터는 참가할 때 받은 값을 들고 있다가 그대로 돌려준다)
 ///   Room                 : OutGame 스레드만 쓰고, <see cref="SocketManager" /> 스레드는 라우팅용으로 읽기만 한다
@@ -32,7 +32,12 @@ public sealed class Player
 
     // 싱글 데이터
     public uint Id { get; }                               // 플레이어의 Id (default => 0)
-    public Session Session { get; }                       // 플레이어의 클라이언트 연결 상태 객체
+    private Session _session;
+    public Session Session => Volatile.Read(ref _session);
+    internal void Rebind(Session session) => Volatile.Write(ref _session, session);
+    internal bool ReceivedPacket { get; set; }
+    internal string? ResumeKey { get; set; }
+    internal long? ResumeDeadline { get; set; }
 
     // -- 정보 데이터
     public string? Nickname { get; internal set; }        // 플레이어의 이름 (default => null)
@@ -65,7 +70,7 @@ public sealed class Player
     internal Player(uint id, Session session, OutGameWorld outGame)
     {
         Id = id;
-        Session = session;
+        _session = session;
         _outGame = outGame;
     }
 

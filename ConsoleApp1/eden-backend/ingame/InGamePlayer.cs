@@ -48,15 +48,13 @@ public sealed class InGamePlayer
     public event Action? OnRoundEnd;                      // 라운드 종료 직전 (끝나야 판정되는 퀘스트용)
 
     // -- 데이터 API
-    /// <summary> 최대 Hp를 반환하는 함수 (호출 시 Hp 를 최대 Hp 로 맞춘다). 5 - 기절 횟수, 최소 1 </summary>
+    /// <summary> 최대 Hp. 5 - 기절 횟수, 최소 1. 읽기만 하며 Hp 는 바꾸지 않는다 (되돌리려면 <see cref="ResetHpToMax" />) </summary>
     public int MaxHp
-    {
-        get
-        {
-            Hp = Math.Max(MinMaxHp, BaseMaxHp - FaintCount);
-            return Hp;
-        }
-    }
+        => Math.Max(MinMaxHp, BaseMaxHp - FaintCount);
+
+    /// <summary> Hp 를 최대 Hp 로 되돌린다. 라운드 시작 시 방 액터가 호출한다 </summary>
+    internal void ResetHpToMax()
+        => Hp = MaxHp;
 
     // ======================================== Constructor ========================================
 

@@ -112,6 +112,42 @@ public class NetworkTests
         Assert.Empty(await client.WaitClosed());
     }
 
+    [Fact]
+    public async Task 보낸_뒤_끊기는_쌓인_패킷을_순서대로_모두_보낸다()
+    {
+        using var server = new TestServer();
+        var client = await server.Login("p");
+        Assert.True(server.Sockets.TryGetSession(1, out var session));
+
+        const uint count = 2000;
+        for (uint i = 1; i <= count; i++)
+            Assert.True(session!.Send(new KickedNotification { roomId = i }));
+        session!.CloseAfterSend("test");
+        Assert.False(session.Send(new KickedNotification { roomId = 0 })); // 이후의 전송은 받지 않는다
+
+        var received = await client.WaitClosed();
+        Assert.Equal(Enumerable.Range(1, (int)count).Select(i => (uint)i), received.Cast<KickedNotification>().Select(p => p.roomId));
+        Assert.Equal("test", session.CloseReason);
+    }
+
+    [Fact]
+    public async Task 보낸_뒤_끊기는_상대가_읽지_않으면_제한_시간_뒤에_끊는다()
+    {
+        using var server = new TestServer(new ServerOptions
+        {
+            Port = 0, MaxPendingSendBytes = long.MaxValue, CloseFlushTimeout = TimeSpan.FromMilliseconds(300),
+        });
+        await server.Login("p"); // 이후로 읽지 않는다
+        Assert.True(server.Sockets.TryGetSession(1, out var session));
+
+        for (int i = 0; i < 64; i++)
+            session!.SendFrame(new byte[1024 * 1024]); // 소켓 버퍼에 다 들어가지 않는 양
+        session!.CloseAfterSend("test");
+
+        Assert.True(SpinWait.SpinUntil(() => server.Sockets.SessionCount == 0, TimeSpan.FromSeconds(10)));
+        Assert.Equal("test (send timeout)", session.CloseReason);
+    }
+
     // ---- RequestLimiter: 시간을 직접 넣어 확인한다 ----
 
     private static readonly ServerOptions Limits = new() { MaxRequestsPerSecond = 10, RequestBurst = 5, RequestFloodLimit = 8 };

@@ -36,6 +36,7 @@ public sealed class Session
 
     private long _pendingSendBytes;
     private int _closed;
+    private volatile string? _closeAfterSendReason; // null 이 아니면 남은 패킷을 보낸 뒤 끊는 중
 
     // 수신 루프가 쓰고 SocketManager 의 하트비트 검사가 읽는다.
     private long _lastReceivedAt = Environment.TickCount64;
@@ -236,6 +237,10 @@ public sealed class Session
 
                 Interlocked.Add(ref _pendingSendBytes, -bytes);
             }
+
+            // 채널이 닫혔고 남은 패킷도 모두 보냈다. Close 로 닫힌 경우라면 아래 호출은 아무 일도 하지 않는다.
+            if (_closeAfterSendReason is { } reason)
+                Close(reason);
         }
         catch (OperationCanceledException)
         {
@@ -247,7 +252,35 @@ public sealed class Session
     }
 
     /// <summary>
-    /// 연결 종료 요청. 여러 번/여러 스레드에서 호출해도 안전하다.
+    /// 이미 Send 한 패킷을 모두 보낸 뒤 연결을 끊는다. 이후의 Send 는 false. 어느 스레드에서 호출해도 된다.
+    /// CloseFlushTimeout 안에 다 보내지 못하면 남은 패킷을 버리고 끊는다.
+    /// </summary>
+    public void CloseAfterSend(string reason)
+    {
+        if (Interlocked.CompareExchange(ref _closeAfterSendReason, reason, null) != null)
+            return;
+
+        _sendChannel.Writer.TryComplete(); // 송신 루프가 남은 것을 보내고 Close 를 부른다
+        _ = CloseAfterFlushTimeoutAsync(reason);
+    }
+
+    private async Task CloseAfterFlushTimeoutAsync(string reason)
+    {
+        try
+        {
+            await Task.Delay(_options.CloseFlushTimeout, _cts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return; // 다 보냈거나 다른 이유로 먼저 닫힘
+        }
+
+        Close($"{reason} (send timeout)");
+    }
+
+    /// <summary>
+    /// 연결 종료 요청. 아직 보내지 못한 패킷은 버린다. (보내고 끊으려면 <see cref="CloseAfterSend" />)
+    /// 여러 번/여러 스레드에서 호출해도 안전하다.
     /// 실제 정리와 Disconnected 이벤트는 RunAsync 쪽에서 처리된다.
     /// </summary>
     public void Close(string reason = "closed by server")

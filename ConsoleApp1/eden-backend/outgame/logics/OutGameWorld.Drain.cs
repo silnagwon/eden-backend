@@ -13,7 +13,7 @@ public sealed partial class OutGameWorld
 {
     private Action? _onDrained;                                // null 이면 정리 모드가 아님
     private bool _drainedNotified;
-    private readonly HashSet<uint> _drainClosedPlayerIds = new(); // 이미 끊은 플레이어 (Close 를 한 번만 부르려고)
+    private readonly HashSet<uint> _drainClosedPlayerIds = new(); // 이미 끊은 플레이어 (CloseAfterSend 를 한 번만 부르려고)
 
     /// <summary>정리 모드를 시작한다. 어느 스레드에서 호출해도 된다.</summary>
     public void BeginDrain(Action onDrained) => Post(new OutGameEvent.DrainRequested(onDrained));
@@ -38,7 +38,8 @@ public sealed partial class OutGameWorld
                 continue;
 
             // 끊긴 뒤의 정리(방 퇴장, 목록에서 제거)는 일반 접속 종료와 같다. (PlayerDisconnected)
-            player.Session.Close("server draining");
+            // 방금 끝난 게임의 결과가 아직 전송 중일 수 있으므로, 남은 패킷을 보낸 뒤 끊는다.
+            player.Session.CloseAfterSend("server draining");
         }
 
         if (_players.Count > 0)

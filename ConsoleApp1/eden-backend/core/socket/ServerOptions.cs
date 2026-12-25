@@ -37,6 +37,12 @@ public sealed class ServerOptions
     /// </summary>
     public long MaxPendingSendBytes { get; init; } = 256 * 1024;
 
+    /// <summary>
+    /// Session.CloseAfterSend 가 남은 패킷이 전송되기를 기다리는 최대 시간.
+    /// 상대가 데이터를 읽지 않으면 전송이 끝나지 않으므로, 지나면 남은 패킷을 버리고 끊는다.
+    /// </summary>
+    public TimeSpan CloseFlushTimeout { get; init; } = TimeSpan.FromSeconds(5);
+
     /// <summary>Nagle 비활성화 여부.</summary>
     public bool NoDelay { get; init; } = true;
 

@@ -80,7 +80,7 @@ public sealed class DrainTests : IDisposable
         await _drained.Task.WaitAsync(Timeout);
     }
 
-    [Fact(Skip = "알려진 버그: Session.Close 가 아직 보내지 못한 패킷을 버려서 게임 결과가 가끔 가지 않는다. 고친 뒤 Skip 을 뺀다.")]
+    [Fact]
     public async Task 게임이_끝나서_끊길_때는_결과를_먼저_받는다()
     {
         var (_, members) = await _server.StartGame();

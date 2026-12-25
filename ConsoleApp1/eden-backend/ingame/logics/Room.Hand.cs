@@ -98,7 +98,7 @@ public sealed partial class Room
         if (ids.Length == 0 || ids.Length > HandOverflow(gp) || ids.Distinct().Count() != ids.Length)
             return; // 버릴 수 없는 장수 / 중복
 
-        if (!ids.All(id => gp.Cards.Any(c => c.InstanceId == id)))
+        if (!ids.All(id => gp.FindCard(id) != null))
             return; // 가지고 있지 않은 카드
 
         gp.Cards.RemoveAll(c => ids.Contains(c.InstanceId));

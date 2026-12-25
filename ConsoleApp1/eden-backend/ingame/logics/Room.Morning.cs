@@ -109,35 +109,19 @@ public sealed partial class Room
         uses = new List<MorningCardUse>(datas.Length);
         foreach (CardData? data in datas)
         {
-            if (data == null || user.Cards.Find(c => c.InstanceId == data.cardInstanceId) is not { } card)
+            if (data == null || user.FindCard(data.cardInstanceId) is not { } card)
                 return false;
             if (card.CardType == CardType.Defense || uses.Exists(u => u.Card == card))
                 return false;
             if (card.CardType == CardType.Attack && uses.Exists(u => u.Card.CardType == CardType.Attack))
                 return false;
-            if (!TryGetMorningTarget(user, card, data.targetPlayerId, out var target))
+            if (!TryGetCardTarget(user, card, data.targetPlayerId, out var target))
                 return false;
 
             uses.Add(new MorningCardUse(card, target));
         }
 
         return uses.Count > 0;
-    }
-
-    /// <summary>
-    /// 공격 / 약탈은 서 있는 다른 플레이어, 회복은 서 있는 플레이어(자신 포함)가 대상이다.
-    /// 보급은 대상이 없으며(0), 다른 값이 들어 있어도 무시한다. (target = null)
-    /// </summary>
-    private bool TryGetMorningTarget(InGamePlayer user, BaseCard card, uint targetId, out InGamePlayer? target)
-    {
-        target = null;
-        if (card.CardType == CardType.Distribution)
-            return true;
-
-        if (!_gamePlayers.TryGetValue(targetId, out target) || !target.IsStanding)
-            return false;
-
-        return card.CardType == CardType.Heal || target != user;
     }
 
     /// <summary>대상에게 방어할지 묻고 기다린다. 그동안 턴 시간은 멈춘다.</summary>
@@ -163,7 +147,7 @@ public sealed partial class Room
         }
 
         var gp = attack.Target;
-        if (gp.Cards.Find(c => c.InstanceId == req.cardInstanceId) is not { CardType: CardType.Defense } card)
+        if (gp.FindCard(req.cardInstanceId) is not { CardType: CardType.Defense } card)
             return; // 가지고 있지 않거나 방어 카드가 아님. 시간 안에 다시 보낼 수 있다
 
         gp.Cards.Remove(card);
@@ -186,7 +170,7 @@ public sealed partial class Room
         int damage = before - target.Hp;
         bool fainted = before > 0 && !target.IsStanding;
         if (fainted)
-            target.FaintCount++; // 다음 라운드 최대 체력이 줄어든다
+            target.AddFaint();
 
         Broadcast(new MorningAttackResultNotification
         {

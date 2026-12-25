@@ -10,7 +10,7 @@ namespace EdenBackend.InGame;
 /// 알림에 상태 버전이 실리지 않아 클라가 어디까지 받았는지 알 수 없으므로, 요청의 lastStateVersion 은 쓰지 않고
 /// 항상 현재 상태 전체를 보낸다. 이미 지나간 일(밤 결과, 경찰 조사 결과, 채팅)은 다시 보내지 않는다.
 ///
-/// 연결이 끊기면 방에서 나가며 탈락하므로, 연결은 유지된 채 클라가 상태를 잃었을 때(화면 재진입 등)만 쓸 수 있다.
+/// 복귀 티켓으로 기존 플레이어의 연결을 교체한 경우에도 본인에게만 현재 상태를 전송한다.
 /// </summary>
 internal sealed partial class Game
 {
@@ -50,6 +50,7 @@ internal sealed partial class Game
             questType = quest?.Type ?? QuestType.None,
             questTargetPlayerId = quest?.TargetPlayerId ?? 0,
             questCompleted = quest?.IsCompleted ?? false,
+            questBonusScore = quest?.IsCompleted == true ? (uint)quest.BonusScore : 0,
         };
     }
 

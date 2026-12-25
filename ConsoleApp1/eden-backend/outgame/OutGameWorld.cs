@@ -88,6 +88,16 @@ public sealed partial class OutGameWorld(RoomTimer roomTimer) : IDisposable
                 _players[e.Player.Id] = e.Player;
                 break;
 
+            case OutGameEvent.SessionOpened e:
+                e.Connection.Send(new ResumeSessionResponse
+                {
+                    result = EdenBackend.Core.Dto.Result.Ok,
+                    playerId = e.Player.Id,
+                    roomId = e.Player.Room?.Id ?? 0,
+                    ticket = e.Ticket
+                });
+                break;
+
             case OutGameEvent.PlayerDisconnected e:
                 OnPlayerDisconnected(e.Player);
                 break;

@@ -1,7 +1,6 @@
 using EdenBackend.Core.Dto;
 using EdenBackend.Core.Dto.Response;
 using EdenBackend.InGame.Utils;
-using EdenBackend.Players;
 
 namespace EdenBackend.InGame;
 
@@ -13,32 +12,17 @@ namespace EdenBackend.InGame;
 ///
 /// 연결이 끊기면 방에서 나가며 탈락하므로, 연결은 유지된 채 클라가 상태를 잃었을 때(화면 재진입 등)만 쓸 수 있다.
 /// </summary>
-public sealed partial class Room
+internal sealed partial class Game
 {
-    /// <summary>대기 중에도 답한다. 클라가 게임 종료를 놓쳤으면 game = null 로 알 수 있다.</summary>
-    private void OnSynchronizeState(Player player)
-    {
-        player.Send(ToStateNotification());
-        player.Send(new SynchronizeStateResponse
-        {
-            result = Result.Ok,
-            game = _isPlaying ? MakeGameState(player.Id) : null,
-        });
-    }
-
-    private GameState MakeGameState(uint viewerId) => new()
+    /// <summary>viewerId 에게 보여 줄 현재 게임 상태 전체. 비공개 정보는 본인 것만 담는다.</summary>
+    internal GameState MakeState(uint viewerId) => new()
     {
         round = (uint)_round,
         cycle = (uint)_cycle,
-        phase = _phase switch
-        {
-            Phase.Morning => GamePhase.Morning,
-            Phase.Night => GamePhase.Night,
-            _ => GamePhase.None,
-        },
+        phase = _phase,
         secondsLeft = (uint)(_pendingAttack?.TurnSecondsLeft ?? SecondsLeft(_phaseTimer)),
         turnPlayerId = CurrentTurnPlayerId ?? 0,
-        turnOrder = _phase == Phase.Morning ? _turnOrder.Where(CanTakeTurn).ToArray() : [],
+        turnOrder = _phase == GamePhase.Morning ? _turnOrder.Where(CanTakeTurn).ToArray() : [],
         pendingAttack = _pendingAttack is { } attack
             ? new PendingAttackState
             {
@@ -62,7 +46,7 @@ public sealed partial class Room
             mafiaPlayerIds = VisibleMafiaIds(gp),
             cards = MakeHand(gp),
             discardCount = _awaitingDiscard && CurrentTurnPlayerId == gp.Id ? (uint)HandOverflow(gp) : 0,
-            nightSubmitted = _phase == Phase.Night && _nightSubmitted.Contains(gp.Id),
+            nightSubmitted = _phase == GamePhase.Night && _nightActedPlayerIds.Contains(gp.Id),
             questType = quest?.Type ?? QuestType.None,
             questTargetPlayerId = quest?.TargetPlayerId ?? 0,
             questCompleted = quest?.IsCompleted ?? false,

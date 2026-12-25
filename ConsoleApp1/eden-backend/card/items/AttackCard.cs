@@ -1,52 +1,19 @@
-using EdenBackend.Card.Interfaces;
 using EdenBackend.InGame;
 
 namespace EdenBackend.Card.Items;
 
-public sealed class AttackCard() : BaseCard(CardId.AttackCard), IStat, ITimeBaseStatApplier
+/// <summary>공격. 체력을 1 깎는다. 밤에 마피아가 쓰면 남은 체력을 모두 깎는다.</summary>
+public sealed class AttackCard() : BaseCard(CardId.AttackCard)
 {
-    public ushort Attack { get; set; } = 1;
-    public ushort Heal { get; set; } = 0;
+    private const int Damage = 1;
 
-    public void ApplyStat(InGamePlayer owner, InGamePlayer target, Time time)
-    {
-        if (target.GuardCount > 0)
-        {
-            target.GuardCount--;
-            return;
-        }
-        
-        if (time == Time.Morning)
-        {
-            DefaultApplyStat(target);
-            return;
-        }
-        
-        switch (owner.Job)
-        {
-            case PlayerJob.MAFIA:
-                MafiaApplyStat(target);
-                break;
-            default:
-                DefaultApplyStat(target);
-                break;
-        }
-    }
+    public override CardTarget TargetRule => CardTarget.OtherStanding;
+    public override NightStep NightStep => NightStep.Attack;
+    public override bool CanBeBlocked => true;
 
-    private void DefaultApplyStat(InGamePlayer target)
+    public override void Apply(CardContext context)
     {
-        target.Hp -= Attack;
-        if (target.Hp < 0)
-        {
-            target.Hp = 0;
-        }
-    }
-
-    /// <summary>
-    /// owner가 mafia일 때 적용됩니다.
-    /// </summary>
-    private void MafiaApplyStat(InGamePlayer target)
-    {
-        target.Hp = 0;
+        bool isMafiaNight = context.IsNight && context.User.Job == PlayerJob.MAFIA;
+        context.Damage(context.Target, isMafiaNight ? context.Target.Hp : Damage);
     }
 }

@@ -9,6 +9,10 @@
     </PropertyGroup>
 
     <ItemGroup>
+      <InternalsVisibleTo Include="eden-backend.Tests" />
+    </ItemGroup>
+
+    <ItemGroup>
       <PackageReference Include="MemoryPack" Version="1.22.0" />
     </ItemGroup>
 

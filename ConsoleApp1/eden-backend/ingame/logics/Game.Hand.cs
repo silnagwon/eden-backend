@@ -1,3 +1,4 @@
+using EdenBackend.Card;
 using EdenBackend.Core.Dto.Notification;
 using EdenBackend.Core.Dto.Request;
 using EdenBackend.Players;
@@ -15,7 +16,7 @@ namespace EdenBackend.InGame;
 ///
 /// 카드는 공용 덱 없이 매번 무작위로 생성한다. (CardManager.CreateCardByRandom)
 /// </summary>
-public sealed partial class Room
+internal sealed partial class Game
 {
     private const int StartingHandSize = 4;
     private const int DrawPerTurn = 2;
@@ -55,9 +56,9 @@ public sealed partial class Room
 
     /// <summary>
     /// 지금 턴인 플레이어의 턴을 정리한다. NextTurn 에서 다음 사람에게 넘기기 전에 호출된다.
-    /// 버리지 못한 초과분(시간 초과 등)은 무작위로 버린다.
+    /// 버리지 못한 초과분(시간 초과 등)은 무작위로 버리고, 버리기 대기도 끝낸다.
     /// </summary>
-    private void FinishTurnHand()
+    private void DiscardOverflowRandomly()
     {
         _awaitingDiscard = false;
 
@@ -98,7 +99,7 @@ public sealed partial class Room
         if (ids.Length == 0 || ids.Length > HandOverflow(gp) || ids.Distinct().Count() != ids.Length)
             return; // 버릴 수 없는 장수 / 중복
 
-        if (!ids.All(id => gp.Cards.Any(c => c.InstanceId == id)))
+        if (!ids.All(id => gp.FindCard(id) != null))
             return; // 가지고 있지 않은 카드
 
         gp.Cards.RemoveAll(c => ids.Contains(c.InstanceId));
@@ -106,6 +107,13 @@ public sealed partial class Room
 
         if (_awaitingDiscard && HandOverflow(gp) == 0)
             NextTurn();
+    }
+
+    /// <summary>카드 효과로 손패가 바뀐 사람에게 각자의 손패를 보낸다.</summary>
+    private static void SendChangedHands(CardContext context)
+    {
+        foreach (var gp in context.HandChanged)
+            SendHand(gp);
     }
 
     private static void SendHand(InGamePlayer gp) => gp.Send(new HandUpdatedNotification { cards = MakeHand(gp) });

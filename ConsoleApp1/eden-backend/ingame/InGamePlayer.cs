@@ -22,11 +22,14 @@ public sealed class InGamePlayer
     public Player Player { get; }                         // 접속 플레이어 (Id, 패킷 전송)
     public uint Id => Player.Id;                          // 플레이어의 Id
 
+    // -- 체력 규칙
+    private const int BaseMaxHp = 5;                      // 기절한 적이 없을 때의 최대 체력
+    private const int MinMaxHp = 1;                       // 최대 체력의 하한. 0 이면 기절한 채로 라운드를 시작하게 된다
+
     // -- 게임 데이터
-    public int Hp { get; internal set; } = 5;             // 체력의 기본값은 5로 시작
-    public int DeathCount { get; internal set; } = 0;     // 죽은 횟수 (다음 라운드 HP 계산에 활용)
+    public int Hp { get; internal set; } = BaseMaxHp;     // 현재 체력. 0 이면 기절
+    public int FaintCount { get; private set; } = 0;      // 기절 횟수 (다음 라운드 HP 계산에 활용)
     public int GuardCount { get; internal set; } = 0;     // 막을 수 있는 공격 횟수 (밤 방어용. 매 아침 0 으로 되돌림)
-    public bool CanSteal { get; internal set; } = false;  // 약탈 대상인가 (default => false)
     public PlayerJob? Job { get; internal set; }          // 직업 (default => null)
     public readonly List<BaseCard> Cards;                     // 카드 리스트 (default => []) (시작 4장, 사이클마다 2장 드로우, 최대 6장)
     public int Score { get; internal set; } = 0;          // 누적 점수 (메인퀘 / 서브퀘, 라운드 종료 시 적용)
@@ -44,15 +47,13 @@ public sealed class InGamePlayer
     public event Action? OnRoundEnd;                      // 라운드 종료 직전 (끝나야 판정되는 퀘스트용)
 
     // -- 데이터 API
-    /// <summary> 최대 Hp를 반환하는 함수 (호출 시 Hp 를 최대 Hp 로 맞춘다). 5 - 기절 횟수, 최소 1 </summary>
+    /// <summary> 최대 Hp. 5 - 기절 횟수, 최소 1. 읽기만 하며 Hp 는 바꾸지 않는다 (되돌리려면 <see cref="ResetHpToMax" />) </summary>
     public int MaxHp
-    {
-        get
-        {
-            Hp = Math.Max(1, 5 - DeathCount); // 0 이면 기절한 채로 라운드를 시작하게 된다
-            return Hp;
-        }
-    }
+        => Math.Max(MinMaxHp, BaseMaxHp - FaintCount);
+
+    /// <summary> Hp 를 최대 Hp 로 되돌린다. 라운드 시작 시 방 액터가 호출한다 </summary>
+    internal void ResetHpToMax()
+        => Hp = MaxHp;
 
     // ======================================== Constructor ========================================
 
@@ -79,10 +80,23 @@ public sealed class InGamePlayer
         => Player.Send(packet);
 
     /// <summary>
-    /// 행동을 할 수 있는지 확인하는 함수
+    /// 서 있는지. (기절하지 않음) 기절하면 턴, 카드 사용, 밤 제출을 할 수 없다
     /// </summary>
-    public bool CanDo()
+    public bool IsStanding
         => Hp > 0;
+
+    /// <summary>
+    /// 손패에서 카드 한 장을 찾는 함수. 가지고 있지 않으면 null
+    /// </summary>
+    /// <param name="cardInstanceId">찾을 카드의 InstanceId</param>
+    public BaseCard? FindCard(uint? cardInstanceId)
+        => Cards.Find(c => c.InstanceId == cardInstanceId);
+
+    /// <summary>
+    /// 기절 횟수를 1 늘린다. 다음 라운드 최대 체력이 줄어든다. 기절 판정을 한 방 액터가 기절마다 한 번 호출한다
+    /// </summary>
+    internal void AddFaint()
+        => FaintCount++;
 
     // ======================================== Quest ========================================
 
@@ -91,7 +105,7 @@ public sealed class InGamePlayer
     /// </summary>
     /// <param name="quest">추가할 퀘스트</param>
     /// <param name="context">퀘스트가 쓸 방 정보 (다른 플레이어, 난수, 완료 통보)</param>
-    internal void QuestInsert(IQuest quest, IQuestContext context)
+    internal void AddQuest(IQuest quest, IQuestContext context)
     {
         Quests = [.. Quests, quest];
         quest.Initiate(this, context);
@@ -110,7 +124,7 @@ public sealed class InGamePlayer
     // ======================================== Event Raise ========================================
     // 방 액터에서만 호출한다.
 
-    internal void RaiseCard(uint cardId) => OnCard?.Invoke(new CardEventArgs(cardId));
+    internal void RaiseCard(uint cardInstanceId) => OnCard?.Invoke(new CardEventArgs(cardInstanceId));
     internal void RaiseAttack(InGamePlayer target) => OnAttack?.Invoke(new AttackEventArgs(target));
     internal void RaiseHeal(InGamePlayer target) => OnHeal?.Invoke(new HealEventArgs(target));
     internal void RaiseSteal(InGamePlayer target) => OnSteal?.Invoke(new StealEventArgs(target));

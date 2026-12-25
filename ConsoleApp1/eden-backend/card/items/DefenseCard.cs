@@ -1,19 +1,11 @@
-using EdenBackend.Card.Interfaces;
-using EdenBackend.InGame;
-using EdenBackend.InGame.Utils;
-
 namespace EdenBackend.Card.Items;
 
-public sealed class DefenseCard() : BaseCard(CardId.DefenseCard), IDefenseEffect
+/// <summary>방어. 아침에는 공격받을 때 내서 막고, 밤에는 미리 내서 그 밤의 공격 1회를 막는다.</summary>
+public sealed class DefenseCard() : BaseCard(CardId.DefenseCard)
 {
-    public void ApplyEffect(InGamePlayer player)
-    {
-        player.GuardCount++;
-    }
+    public override CardTarget TargetRule => CardTarget.None;
+    public override NightStep NightStep => NightStep.Guard;
+    public override bool BlocksAttack => true;
 
-    // 조건 없이 무조건 실행 가능합니다.
-    public bool CheckEffect(InGamePlayer player)
-    {
-        return true;
-    }
+    public override void Apply(CardContext context) => context.Guard();
 }

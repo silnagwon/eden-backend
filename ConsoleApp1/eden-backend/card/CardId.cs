@@ -17,8 +17,15 @@ public enum CardId : short
 
 public static class CardIdExtensions
 {
-    public static CardType GetCardType(this CardId cardId)
+    private const int IdsPerType = 100; // 1xx 공격, 2xx 방어 . . .
+
+    public static CardType GetCardType(this CardId cardId) => ((short)cardId / IdsPerType) switch
     {
-        return (CardType) (((short) cardId) / 100 - 1);
-    }
+        1 => CardType.Attack,
+        2 => CardType.Defense,
+        3 => CardType.Heal,
+        4 => CardType.Loot,
+        5 => CardType.Distribution,
+        _ => throw new ArgumentOutOfRangeException(nameof(cardId), cardId, "unknown card type"),
+    };
 }

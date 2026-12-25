@@ -53,22 +53,22 @@ public enum ResponseIds : ushort
     Heartbeat = 2011,
 
     // Ingame - 응답
-    SynchronizeState = 2101, // logics/Room.Sync.cs
+    SynchronizeState = 2101, // logics/Game.Sync.cs
 
     // Outgame - 알림
     RoomState = 3001,
     Kicked = 3002,
     RoomRemoved = 3003,
 
-    // Ingame - 손패 알림 (logics/Room.Hand.cs)
+    // Ingame - 손패 알림 (logics/Game.Hand.cs)
     HandUpdated = 3109,
     DiscardRequired = 3110,
 
-    // Ingame - 진행 알림 (logics/Room.Game.cs)
+    // Ingame - 진행 알림 (Game.cs)
     RoundStarted = 3122,
     NightStarted = 3111,
-    NightResult = 3120, // logics/Room.Night.cs
-    PoliceResult = 3121, // logics/Room.Night.cs
+    NightResult = 3120, // logics/Game.Night.cs
+    PoliceResult = 3121, // logics/Game.Night.cs
     MorningStarted = 3112,
     TurnStarted = 3113,
 
@@ -82,7 +82,7 @@ public enum ResponseIds : ushort
     RoundResult = 3107,
     JobAssigned = 3108,
 
-    // Ingame - 아침 카드 (logics/Room.Morning.cs)
+    // Ingame - 아침 카드 (logics/Game.Morning.cs)
     AttackGuardGuide = 3114,
     MorningCardUsed = 3115,
     MorningAttackResult = 3116,

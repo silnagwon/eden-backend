@@ -202,7 +202,7 @@ public sealed partial class OutGameWorld
     // 방 액터 → OutGame
     // ------------------------------------------------------------------
 
-    private static void OnLeftRoom(Player player, uint joinId)
+    private static void ClearRoomIfSameJoin(Player player, uint joinId)
     {
         // 그 사이 나갔다가 다른 방이나 같은 방에 다시 들어갔을 수 있으므로, 같은 참가일 때만 해제
         if (player.JoinId == joinId)

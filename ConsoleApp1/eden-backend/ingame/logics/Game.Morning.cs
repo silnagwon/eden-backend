@@ -1,7 +1,7 @@
 using EdenBackend.Card;
-using EdenBackend.Card.Interfaces;
 using EdenBackend.Core.Dto.Notification;
 using EdenBackend.Core.Dto.Request;
+using EdenBackend.Core.Dto.Response;
 using EdenBackend.InGame.Utils;
 using EdenBackend.Players;
 
@@ -14,11 +14,11 @@ namespace EdenBackend.InGame;
 ///          요청 전체를 먼저 검사하고, 하나라도 잘못됐으면 아무것도 적용하지 않는다. (턴 유지, 다시 보낼 수 있음)
 ///   공격 : 대상의 반응을 기다렸다가 적용한다. 기다리는 동안 턴 시간은 멈추고, 턴도 넘어가지 않는다.
 ///          방어 카드를 내면 막히고, 방어하지 않거나 시간이 지나면 피해를 받는다.
-///   종료 : 손패가 상한을 넘으면 버리기를 요구하고, 아니면 턴을 넘긴다. (logics/Room.Hand.cs)
+///   종료 : 손패가 상한을 넘으면 버리기를 요구하고, 아니면 턴을 넘긴다. (logics/Game.Hand.cs)
 ///
 /// 아침의 카드 사용은 공개라서 누가 무엇을 누구에게 썼는지 전원에게 알린다.
 /// </summary>
-public sealed partial class Room
+internal sealed partial class Game
 {
     private const int GuardReactionSeconds = 3; // 방어 반응 대기 시간 [초안]
 
@@ -34,14 +34,14 @@ public sealed partial class Room
     {
         if (CurrentTurnPlayerId != player.Id || _pendingAttack != null || _awaitingDiscard)
             return; // 자기 턴이 아니거나, 이미 카드를 써서 공격 결과 / 버리기를 기다리는 중
-        if (!_gamePlayers.TryGetValue(player.Id, out var gp) || !gp.CanDo())
+        if (!_gamePlayers.TryGetValue(player.Id, out var gp) || !gp.IsStanding)
             return;
         if (!TryReadMorningUses(gp, req.cardDatas, out var uses))
             return; // 잘못된 요청. 카드도 턴도 그대로 둔다
 
-        var handChanged = new HashSet<InGamePlayer> { gp };
+        var context = new CardContext(GamePhase.Morning, _cardManager);
+        context.HandChanged.Add(gp);
         var notifications = new List<MorningCardUsedNotification>();
-        var stolenFrom = new List<InGamePlayer>();
         MorningCardUse? attack = null;
 
         foreach (var use in uses)
@@ -49,29 +49,10 @@ public sealed partial class Room
 
         foreach (var use in uses)
         {
-            switch (use.Card)
-            {
-                case ILootEffect loot:
-                    if (!loot.CheckEffect(gp, use.Target!, _cardManager))
-                        break; // 빼앗을 카드가 없음. 손패 수는 비공개라 거절하지 않고 사용한 것으로 친다
-                    loot.ApplyEffect(gp, use.Target!, _cardManager);
-                    handChanged.Add(use.Target!);
-                    stolenFrom.Add(use.Target!);
-                    break;
-
-                case IDistributionEffect distribution:
-                    if (distribution.CheckEffect(gp, _cardManager))
-                        distribution.ApplyEffect(gp, _cardManager);
-                    break;
-
-                case ITimeBaseStatApplier when use.Card.CardType == CardType.Attack:
-                    attack = use; // 나머지 카드를 모두 처리한 뒤 대상의 반응을 기다린다
-                    break;
-
-                case ITimeBaseStatApplier heal:
-                    heal.ApplyStat(gp, use.Target!, Time.Morning);
-                    break;
-            }
+            if (use.Card.CanBeBlocked)
+                attack = use; // 나머지 카드를 모두 처리한 뒤 대상의 반응을 기다린다
+            else
+                context.Apply(use.Card, gp, use.Target); // 효과가 없었어도(빼앗을 카드가 없는 약탈 등) 사용한 것으로 친다
 
             notifications.Add(new MorningCardUsedNotification
             {
@@ -82,16 +63,14 @@ public sealed partial class Room
             });
         }
 
-        foreach (var changed in handChanged)
-            SendHand(changed);
+        SendChangedHands(context);
         foreach (var notification in notifications)
             Broadcast(notification);
 
         // 퀘스트 달성 알림이 카드 사용 알림보다 먼저 가지 않도록 뒤에 발생시킨다. 공격은 막혀도 1회로 센다.
         foreach (var use in uses)
             RaiseCardUsed(gp, use.Card, use.Target);
-        foreach (var target in stolenFrom)
-            gp.RaiseSteal(target);
+        RaiseCardResults(context);
 
         if (attack is { } a)
             WaitForGuard(gp, a.Target!, a.Card);
@@ -108,13 +87,13 @@ public sealed partial class Room
         uses = new List<MorningCardUse>(datas.Length);
         foreach (CardData? data in datas)
         {
-            if (data == null || user.Cards.Find(c => c.InstanceId == data.cardInstanceId) is not { } card)
+            if (data == null || user.FindCard(data.cardInstanceId) is not { } card)
                 return false;
-            if (card.CardType == CardType.Defense || uses.Exists(u => u.Card == card))
+            if (card.BlocksAttack || uses.Exists(u => u.Card == card))
                 return false;
-            if (card.CardType == CardType.Attack && uses.Exists(u => u.Card.CardType == CardType.Attack))
+            if (card.CanBeBlocked && uses.Exists(u => u.Card.CanBeBlocked))
                 return false;
-            if (!TryGetMorningTarget(user, card, data.targetPlayerId, out var target))
+            if (!TryGetCardTarget(user, card, data.targetPlayerId, out var target))
                 return false;
 
             uses.Add(new MorningCardUse(card, target));
@@ -123,26 +102,10 @@ public sealed partial class Room
         return uses.Count > 0;
     }
 
-    /// <summary>
-    /// 공격 / 약탈은 서 있는 다른 플레이어, 회복은 서 있는 플레이어(자신 포함)가 대상이다.
-    /// 보급은 대상이 없으며(0), 다른 값이 들어 있어도 무시한다. (target = null)
-    /// </summary>
-    private bool TryGetMorningTarget(InGamePlayer user, BaseCard card, uint targetId, out InGamePlayer? target)
-    {
-        target = null;
-        if (card.CardType == CardType.Distribution)
-            return true;
-
-        if (!_gamePlayers.TryGetValue(targetId, out target) || !target.CanDo())
-            return false;
-
-        return card.CardType == CardType.Heal || target != user;
-    }
-
     /// <summary>대상에게 방어할지 묻고 기다린다. 그동안 턴 시간은 멈춘다.</summary>
     private void WaitForGuard(InGamePlayer attacker, InGamePlayer target, BaseCard card)
     {
-        int turnSecondsLeft = SecondsLeft(_phaseTimer); // logics/Room.Sync.cs
+        int turnSecondsLeft = SecondsLeft(_phaseTimer); // logics/Game.Sync.cs
         CancelPhaseTimer();
 
         var timer = _tickManager.Invoke(GuardReactionSeconds, () => ResolvePendingAttack(blocked: false));
@@ -162,7 +125,7 @@ public sealed partial class Room
         }
 
         var gp = attack.Target;
-        if (gp.Cards.Find(c => c.InstanceId == req.cardInstanceId) is not { CardType: CardType.Defense } card)
+        if (gp.FindCard(req.cardInstanceId) is not { BlocksAttack: true } card)
             return; // 가지고 있지 않거나 방어 카드가 아님. 시간 안에 다시 보낼 수 있다
 
         gp.Cards.Remove(card);
@@ -174,19 +137,15 @@ public sealed partial class Room
     /// <summary>기다리던 공격을 끝낸다. 막히지 않았으면 피해와 기절을 처리하고, 결과를 알린 뒤 공격자의 턴을 마친다.</summary>
     private void ResolvePendingAttack(bool blocked)
     {
-        if (TakePendingAttack() is not { } attack)
+        if (TakePendingAttackAndResumeTurn() is not { } attack)
             return;
 
         var target = attack.Target;
-        int before = target.Hp;
+        var context = new CardContext(GamePhase.Morning, _cardManager);
         if (!blocked)
-            ((ITimeBaseStatApplier)attack.Card).ApplyStat(attack.Attacker, target, Time.Morning);
+            context.Apply(attack.Card, attack.Attacker, target);
 
-        int damage = before - target.Hp;
-        bool fainted = before > 0 && !target.CanDo();
-        if (fainted)
-            target.DeathCount++; // 다음 라운드 최대 체력이 줄어든다
-
+        SendChangedHands(context);
         Broadcast(new MorningAttackResultNotification
         {
             attackerId = attack.Attacker.Id,
@@ -195,16 +154,13 @@ public sealed partial class Room
             targetHp = (uint)target.Hp,
         });
 
-        if (damage > 0)
-            target.RaiseDamage(attack.Attacker, damage);
-        if (fainted)
-            RaiseFaints([target]);
+        RaiseCardResults(context);
 
         EndTurnAfterCards();
     }
 
     /// <summary>기다리던 공격을 꺼내고 멈춰 둔 턴 시간을 다시 돌린다. 없으면 null.</summary>
-    private PendingAttack? TakePendingAttack()
+    private PendingAttack? TakePendingAttackAndResumeTurn()
     {
         if (_pendingAttack is not { } attack)
             return null;
@@ -223,7 +179,7 @@ public sealed partial class Room
         if (attack.Attacker.Id != leftPlayerId && attack.Target.Id != leftPlayerId)
             return;
 
-        TakePendingAttack();
+        TakePendingAttackAndResumeTurn();
         if (attack.Target.Id == leftPlayerId)
             EndTurnAfterCards(); // 공격자가 나갔으면 Eliminate 가 턴을 넘긴다
     }

@@ -1,4 +1,5 @@
 using EdenBackend.Card;
+using EdenBackend.Core.Dto;
 using EdenBackend.Core.Dto.Notification;
 using EdenBackend.InGame.Quests;
 
@@ -9,35 +10,40 @@ namespace EdenBackend.InGame;
 ///
 ///   라운드 시작 : 직업 배정 후, 플레이어마다 서브 퀘스트 1개 랜덤 배정 (본인에게만 공개)
 ///   진행 중     : 퀘스트가 InGamePlayer 이벤트를 구독해 스스로 판정한다.
-///                 달성하면 QuestCompleted → 달성 기록, 본인에게 즉시 알림
+///                 달성하면 OnQuestCompleted → 달성 기록, 본인에게 즉시 알림
 ///   라운드 종료 : OnRoundEnd 발생(끝나야 판정되는 퀘스트) → 점수 적용 → 달성 내역 전체 공개 → 퀘스트 해제
 /// </summary>
-public sealed partial class Room
+internal sealed partial class Game
 {
     // ---- 라운드 상태 (방 액터 전용) ----
-    private readonly List<RoomEvent.QuestCompleted> _roundCompleted = new();
-    private bool _roundHadFaint;
-    private QuestContext? _questContext;
+    /// <summary>
+    /// 이번 라운드에 달성한 퀘스트. 라운드 종료 판정 중에도 빠지지 않도록
+    /// 이벤트 큐를 거치지 않고 방 액터 안에서 바로 기록한다. (IQuestContext.Complete)
+    /// </summary>
+    private sealed record CompletedQuest(QuestType Type, int BonusScore, InGamePlayer Player);
 
-    /// <summary>퀘스트에 넘기는 방 정보. 방 액터 전용이라 Complete 를 바로 처리한다.</summary>
-    private sealed class QuestContext(Room room) : IQuestContext
+    private readonly List<CompletedQuest> _roundCompleted = new();
+    private bool _roundHadFaint;
+    private readonly QuestContext _questContext;
+
+    /// <summary>퀘스트에 넘기는 게임 정보. 방 액터 전용이라 Complete 를 바로 처리한다.</summary>
+    private sealed class QuestContext(Game game) : IQuestContext
     {
-        public IReadOnlyCollection<InGamePlayer> Players => room._gamePlayers.Values;
+        public IReadOnlyCollection<InGamePlayer> Players => game._gamePlayers.Values;
         public Random Random => System.Random.Shared;
 
         public void Complete(IQuest quest)
         {
             if (quest.Owner is { } owner)
-                room.OnQuestCompleted(new RoomEvent.QuestCompleted(quest.Type, quest.BonusScore, owner));
+                game.OnQuestCompleted(new CompletedQuest(quest.Type, quest.BonusScore, owner));
         }
     }
 
-    /// <summary>라운드 시작 시 (직업 배정 후) Room.Game 의 StartRound 가 호출한다.</summary>
+    /// <summary>라운드 시작 시 (직업 배정 후) StartRound 가 호출한다.</summary>
     private void AssignRoundQuests()
     {
         _roundCompleted.Clear();
         _roundHadFaint = false;
-        _questContext ??= new QuestContext(this);
 
         // 직업은 StartRound 의 AssignRoundJobs 에서 먼저 배정된다. (진영에 맞는 퀘스트만 배정되도록)
         // 전원 InGamePlayer 가 준비된 뒤 배정한다. (TargetFaint 가 다른 플레이어 중에서 대상을 고름)
@@ -47,7 +53,7 @@ public sealed partial class Room
             if (QuestPool.DrawSubQuest(gp, _questContext.Random) is not { } quest)
                 continue;
 
-            gp.QuestInsert(quest, _questContext);
+            gp.AddQuest(quest, _questContext);
             gp.Send(new QuestAssignedNotification
             {
                 questType = quest.Type,
@@ -57,7 +63,7 @@ public sealed partial class Room
     }
 
     /// <summary>
-    /// 라운드 정산. Room.Game 의 SettleRound 가 3사이클이 끝난 뒤 호출한다.
+    /// 라운드 정산. SettleRound 가 3사이클이 끝난 뒤 호출한다.
     /// 메인퀘 승패 판정 → 서브퀘 점수 → 팀 보너스 순으로 적용하고 결과를 공개한 뒤,
     /// 우승자 Id 를 반환한다. (없으면 빈 배열 → 다음 라운드)
     /// </summary>
@@ -101,7 +107,7 @@ public sealed partial class Room
         {
             winnerTeam = winnerTeam,
             quests = results.ToArray(),
-            scores = MakeScores(), // logics/Room.Game.cs
+            scores = MakeScores(), // Game.cs
         });
 
         foreach (var gp in _gamePlayers.Values)
@@ -112,9 +118,9 @@ public sealed partial class Room
             .Select(gp => (gp.Id, gp.Score, scoreBeforeSettle[gp.Id])));
     }
 
-    private void OnQuestCompleted(RoomEvent.QuestCompleted e)
+    private void OnQuestCompleted(CompletedQuest e)
     {
-        if (!_isPlaying || !_gamePlayers.ContainsKey(e.Player.Id))
+        if (!_gamePlayers.ContainsKey(e.Player.Id))
             return;
 
         _roundCompleted.Add(e);
@@ -129,9 +135,7 @@ public sealed partial class Room
     // 퀘스트 이벤트 발생 지점. 카드 / 피해 / 기절 처리 코드가 결과를 적용한 뒤 호출한다.
     //
     //   카드 1장 사용      → RaiseCardUsed(사용자, 카드, 대상)   (아침 사용, 밤 결과 처리 공통)
-    //   약탈로 카드를 가져옴 → 사용자.RaiseSteal(대상)           (LootCard.CheckEffect 가 true 여서 실제로 가져왔을 때만)
-    //   피해를 받음        → 대상.RaiseDamage(공격자, 피해량)
-    //   기절함            → RaiseFaints(기절자 목록)            (동시에 처리된 기절은 한 번에)
+    //   카드로 생긴 일     → RaiseCardResults(context)         (약탈 성공, 피해, 기절. CardContext 가 기록한 것)
     // ------------------------------------------------------------------
 
     /// <summary>
@@ -152,6 +156,20 @@ public sealed partial class Room
                 break;
         }
     }
+
+    /// <summary>카드를 적용하며 생긴 일(약탈 성공, 피해, 기절)을 이벤트로 알린다. 카드 결과 알림을 보낸 뒤 호출한다.</summary>
+    private void RaiseCardResults(CardContext context)
+    {
+        foreach (var (user, target) in context.Steals)
+            user.RaiseSteal(target);
+        foreach (var (user, target, amount) in context.Damages)
+            target.RaiseDamage(user, amount);
+        RaiseFaints(FaintedPlayers(context));
+    }
+
+    /// <summary>카드로 기절한 사람. 처리 순서로 낸 사람을 짐작할 수 없도록 참가자 순서로 돌려준다.</summary>
+    private InGamePlayer[] FaintedPlayers(CardContext context) =>
+        _gamePlayers.Values.Where(context.Fainted.Contains).ToArray();
 
     /// <summary>
     /// 기절 처리 후 호출한다. 동시에 처리된 기절(밤 결과 등)은 한 번에 넘긴다.

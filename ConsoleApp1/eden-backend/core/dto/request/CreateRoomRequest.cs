@@ -1,4 +1,5 @@
 using EdenBackend.Core.Sockets;
+using EdenBackend.InGame;
 using MemoryPack;
 
 namespace EdenBackend.Core.Dto.Request;
@@ -26,9 +27,9 @@ public partial class CreateRoomRequest : IPacket
 
         // maxPlayers
         // 이는 임시입니다.
-        if (maxPlayers > 12)
+        if (maxPlayers > Room.MaxPlayersLimit)
         {
-            throw new InvalidDataException("the maxPlayers cannot be more than 12.");
+            throw new InvalidDataException($"the maxPlayers cannot be more than {Room.MaxPlayersLimit}.");
         }
 
         // specialRole

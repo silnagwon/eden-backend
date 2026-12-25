@@ -4,23 +4,21 @@ namespace EdenBackend.Card;
 
 public class CardManager
 {
-    private static readonly CardId[] _CARD_IDS = Enum.GetValues<CardId>();
+    private static readonly CardId[] AllCardIds = Enum.GetValues<CardId>();
     
-    private uint _cardId = 0;
+    private uint _nextInstanceId = 0;
     private readonly Dictionary<CardId, Func<BaseCard>> _cardGenerators;
-    private readonly Dictionary<uint, BaseCard> _byIds;
     private readonly Random _random;
 
     public CardManager()
     {
         _cardGenerators = new Dictionary<CardId, Func<BaseCard>>();
-        _byIds = new Dictionary<uint, BaseCard>();
         _random = new Random(Environment.TickCount);
         
-        _Init();
+        RegisterCards();
     }
 
-    private void _Init()
+    private void RegisterCards()
     {
         this.Register<AttackCard>(CardId.AttackCard)
             .Register<DefenseCard>(CardId.DefenseCard)
@@ -39,10 +37,10 @@ public class CardManager
 
     public BaseCard CreateCardByRandom()
     {   
-        var length = _CARD_IDS.Length;
+        var length = AllCardIds.Length;
         var index = _random.Next(0, length);
         
-        return CreateCard(_CARD_IDS[index]);
+        return CreateCard(AllCardIds[index]);
     }
 
     // 오버로드로 나중에 동적 확인할 수 있도록 준비해두었습니다
@@ -65,29 +63,8 @@ public class CardManager
             throw new InvalidCastException($"Card {cardId} isn't assignable to {typeof(T).Name}");
         }
         
-        typedCard.InstanceId = _cardId;
-        _byIds.TryAdd(_cardId++, typedCard);
-        return typedCard;
-    }
-
-    public BaseCard GetCardById(uint id)
-    {
-        return GetCardById<BaseCard>(id);
-    }
-
-    // 이미 생성한 카드에 대하여 카드만 가져옵니다.
-    public T GetCardById<T>(uint id) where T : BaseCard
-    {
-        if (!_byIds.TryGetValue(id, out var card))
-        {
-            throw new KeyNotFoundException($"Card {id} not found");
-        }
-
-        if (card is not T typedCard)
-        {
-            throw new InvalidCastException($"Card {id} isn't assignable to {typeof(T).Name}");
-        }
-        
+        // 만든 카드는 여기서 보관하지 않습니다. 손패(InGamePlayer.Cards)에서 빠지면 메모리에서 정리됩니다.
+        typedCard.InstanceId = _nextInstanceId++;
         return typedCard;
     }
 }

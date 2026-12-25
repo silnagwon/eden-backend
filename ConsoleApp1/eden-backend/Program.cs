@@ -14,7 +14,6 @@ static class Program
         registry.Init();
         var options = new ServerOptions
         {
-            Port = 7777,
             MaxSessions = 30_000,
         };
 

@@ -12,7 +12,7 @@ set -euo pipefail
 
 RELEASES_URL=${EDEN_RELEASES_URL:-https://github.com/silnagwon/eden-backend/releases}
 BASE=/opt/eden
-PORT=7777
+PORT=7777                                # 서버의 ServerOptions.Port 와 같아야 한다
 LEGACY=eden.service                      # 무중단 배포 전의 서비스. 처음 한 번만 옮긴다.
 START_TIMEOUT=${EDEN_START_TIMEOUT:-20}  # 새 버전이 포트를 열 때까지 기다리는 시간(초)
 KEEP=3                                   # 서버에 남겨 두는 버전 수 (실행 중인 버전은 따로 항상 남긴다)

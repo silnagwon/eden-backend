@@ -94,7 +94,7 @@ public sealed partial class Room
 
         // 체력 회복: 라운드마다 최대 체력(5 - 기절 횟수, 최소 1)으로 되돌린다. 안 하면 지난 라운드 기절자가 계속 턴을 건너뛴다.
         foreach (var gp in _gamePlayers.Values)
-            gp.Hp = gp.MaxHp;
+            gp.ResetHpToMax();
         Broadcast(new RoundStartedNotification { round = (uint)_round, hps = MakeHps() });
         DealRoundHands(); // logics/Room.Hand.cs (손패를 비우고 시작 장수 지급)
 
@@ -399,11 +399,13 @@ public sealed partial class Room
 
     private void OnUseNoCardNight(Player player)
     {
-        if (_phase != GamePhase.Night || !_nightActedPlayerIds.Add(player.Id))
+        if (_phase != GamePhase.Night || _nightActedPlayerIds.Contains(player.Id))
             return; // 밤이 아니거나 이미 제출함
+        if (!_gamePlayers.TryGetValue(player.Id, out var gp) || !gp.IsStanding)
+            return; // 기절함 (기절자는 밤 제출 대상이 아니다)
 
-        if (_gamePlayers.TryGetValue(player.Id, out var gp))
-            gp.RaiseNightSubmit(0);
+        _nightActedPlayerIds.Add(player.Id);
+        gp.RaiseNightSubmit(0);
 
         EndNightIfAllSubmitted();
     }

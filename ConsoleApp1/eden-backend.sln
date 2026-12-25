@@ -2,6 +2,8 @@
 Microsoft Visual Studio Solution File, Format Version 12.00
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "eden-backend", "eden-backend\eden-backend.csproj", "{DF6BE6FC-3029-40CE-B6A2-3322350044A4}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "eden-backend.Tests", "eden-backend.Tests\eden-backend.Tests.csproj", "{6DBC5E53-DE57-45F8-AEAC-37D3A3CB3467}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -12,5 +14,9 @@ Global
 		{DF6BE6FC-3029-40CE-B6A2-3322350044A4}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{DF6BE6FC-3029-40CE-B6A2-3322350044A4}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{DF6BE6FC-3029-40CE-B6A2-3322350044A4}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6DBC5E53-DE57-45F8-AEAC-37D3A3CB3467}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6DBC5E53-DE57-45F8-AEAC-37D3A3CB3467}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6DBC5E53-DE57-45F8-AEAC-37D3A3CB3467}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6DBC5E53-DE57-45F8-AEAC-37D3A3CB3467}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

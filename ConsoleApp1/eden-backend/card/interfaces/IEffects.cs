@@ -3,13 +3,6 @@ using EdenBackend.InGame.Utils;
 
 namespace EdenBackend.Card.Interfaces;
 
-public interface ICustomEffect
-{
-    public void ApplyEffect(object? data = null);
-    public bool CheckEffect(object? data = null);
-    public bool ValidateData(object? data = null);
-}
-
 public interface IDefenseEffect
 {
     public void ApplyEffect(InGamePlayer player);

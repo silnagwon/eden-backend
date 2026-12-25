@@ -7,7 +7,7 @@ namespace EdenBackend.InGame.Quests;
 ///
 ///   Initiate : 진행할 플레이어를 받고, 판정에 필요한 이벤트를 구독한다.
 ///   진행     : 구독한 이벤트로 값(공격 횟수 등)을 갱신하고 완료를 검사한다.
-///   완료     : IQuestContext.Complete 로 통보한다. (방이 QuestCompleted 로 처리)
+///   완료     : IQuestContext.Complete 로 통보한다. (방이 OnQuestCompleted 로 처리)
 ///   Release  : 구독을 해제한다. 라운드 종료 / 게임 종료 / 퇴장 시 호출된다.
 ///
 /// 모두 방 액터에서 실행된다.

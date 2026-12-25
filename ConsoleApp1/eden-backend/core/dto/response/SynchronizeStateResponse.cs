@@ -62,4 +62,5 @@ public partial class MyState
     public required QuestType questType;     // 이번 라운드 서브 퀘스트. 없으면 None
     public required uint questTargetPlayerId; // 대상이 있는 퀘스트만. 없으면 0
     public required bool questCompleted;
+    public uint questBonusScore;
 }

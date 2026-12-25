@@ -24,6 +24,7 @@ public enum RequestIds : ushort
     Ready = 1009,
     Kick = 1010,
     Heartbeat = 1011,
+    ResumeSession = 1012,
 
     // Ingame
     UseCardMorning = 1101,
@@ -51,6 +52,7 @@ public enum ResponseIds : ushort
     Ready = 2009,
     Kick = 2010,
     Heartbeat = 2011,
+    ResumeSession = 2012,
 
     // Ingame - 응답
     SynchronizeState = 2101, // logics/Game.Sync.cs

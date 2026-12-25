@@ -39,9 +39,9 @@ public sealed partial class Room
 
         if (req.cardDatas is not [{ } data])
             return; // 밤에는 1장만. (안 내는 것은 UseNoCardNightRequest)
-        if (gp.Cards.Find(c => c.InstanceId == data.cardInstanceId) is not { } card)
+        if (gp.FindCard(data.cardInstanceId) is not { } card)
             return; // 가지고 있지 않은 카드
-        if (!TryGetNightTarget(gp, card, data.targetPlayerId, out var target))
+        if (!TryGetCardTarget(gp, card, data.targetPlayerId, out var target))
             return; // 잘못된 대상
 
         gp.Cards.Remove(card);
@@ -64,9 +64,9 @@ public sealed partial class Room
         if (!_gamePlayers.TryGetValue(player.Id, out var gp) || !gp.IsStanding || gp.Job != PlayerJob.POLICE)
             return; // 기절했거나 경찰이 아님
 
-        if (gp.Cards.Find(c => c.InstanceId == req.discardCardInstanceId) is not { } card)
+        if (gp.FindCard(req.discardCardInstanceId) is not { } card)
             return; // 가지고 있지 않은 카드
-        if (!_gamePlayers.TryGetValue(req.targetPlayerId, out var target) || target == gp || !target.IsStanding)
+        if (!TryGetStandingTarget(gp, req.targetPlayerId, allowSelf: false, out var target))
             return; // 잘못된 대상
 
         gp.Cards.Remove(card); // 버리는 것이라 카드 효과도, 카드 사용 이벤트도 없다
@@ -80,22 +80,6 @@ public sealed partial class Room
         gp.RaiseNightSubmit(0); // 카드를 제출한 것이 아니므로 밤 미제출 퀘스트를 깨지 않는다
 
         EndNightIfAllSubmitted();
-    }
-
-    /// <summary>
-    /// 공격 / 약탈은 서 있는 다른 플레이어, 회복은 서 있는 플레이어(자신 포함)가 대상이다.
-    /// 방어 / 보급은 대상이 없으며, 요청에 들어 있어도 무시한다. (target = null)
-    /// </summary>
-    private bool TryGetNightTarget(InGamePlayer user, BaseCard card, uint? targetId, out InGamePlayer? target)
-    {
-        target = null;
-        if (card.CardType is CardType.Defense or CardType.Distribution)
-            return true;
-
-        if (targetId is not { } id || !_gamePlayers.TryGetValue(id, out target) || !target.IsStanding)
-            return false;
-
-        return card.CardType == CardType.Heal || target != user;
     }
 
     /// <summary>제출된 카드를 한꺼번에 처리하고 결과를 공개한다. EndNight 가 호출한다.</summary>
@@ -159,7 +143,7 @@ public sealed partial class Room
 
         var fainted = standing.Where(gp => !gp.IsStanding).ToArray();
         foreach (var gp in fainted)
-            gp.FaintCount++; // 다음 라운드 최대 체력이 줄어든다
+            gp.AddFaint();
 
         foreach (var gp in handChanged)
             SendHand(gp);

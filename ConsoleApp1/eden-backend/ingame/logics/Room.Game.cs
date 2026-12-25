@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using EdenBackend.Card;
 using EdenBackend.InGame.Utils;
 using EdenBackend.Core.Dto;
@@ -252,6 +253,24 @@ public sealed partial class Room
     /// <summary>턴을 받을 수 있는지. 게임에서 나갔거나 기절(체력 0)했으면 건너뛴다.</summary>
     private bool CanTakeTurn(uint playerId) =>
         _gamePlayers.TryGetValue(playerId, out var gp) && gp.IsStanding;
+
+    /// <summary>
+    /// 카드의 대상을 검사한다. 아침과 밤에 공통으로 쓴다. 잘못된 대상이면 false.
+    /// 공격 / 약탈은 서 있는 다른 플레이어, 회복은 서 있는 플레이어(자신 포함)가 대상이다.
+    /// 방어 / 보급은 대상이 없으며(0), 다른 값이 들어 있어도 무시한다. (target = null)
+    /// </summary>
+    private bool TryGetCardTarget(InGamePlayer user, BaseCard card, uint targetId, out InGamePlayer? target)
+    {
+        target = null;
+        if (card.CardType is CardType.Defense or CardType.Distribution)
+            return true;
+
+        return TryGetStandingTarget(user, targetId, allowSelf: card.CardType == CardType.Heal, out target);
+    }
+
+    /// <summary>서 있는 플레이어를 대상으로 찾는다. 게임에 없거나, 기절했거나, allowSelf 가 아닌데 자신이면 false.</summary>
+    private bool TryGetStandingTarget(InGamePlayer user, uint targetId, bool allowSelf, [NotNullWhen(true)] out InGamePlayer? target) =>
+        _gamePlayers.TryGetValue(targetId, out target) && target.IsStanding && (allowSelf || target != user);
 
     /// <summary>아침에 지금 턴인 플레이어. 아침이 아니면 null.</summary>
     private uint? CurrentTurnPlayerId =>

@@ -28,7 +28,7 @@ public sealed class InGamePlayer
 
     // -- 게임 데이터
     public int Hp { get; internal set; } = BaseMaxHp;     // 현재 체력. 0 이면 기절
-    public int FaintCount { get; internal set; } = 0;     // 기절 횟수 (다음 라운드 HP 계산에 활용)
+    public int FaintCount { get; private set; } = 0;      // 기절 횟수 (다음 라운드 HP 계산에 활용)
     public int GuardCount { get; internal set; } = 0;     // 막을 수 있는 공격 횟수 (밤 방어용. 매 아침 0 으로 되돌림)
     public bool CanSteal { get; internal set; } = false;  // 약탈 대상인가 (default => false)
     public PlayerJob? Job { get; internal set; }          // 직업 (default => null)
@@ -85,6 +85,19 @@ public sealed class InGamePlayer
     /// </summary>
     public bool IsStanding
         => Hp > 0;
+
+    /// <summary>
+    /// 손패에서 카드 한 장을 찾는 함수. 가지고 있지 않으면 null
+    /// </summary>
+    /// <param name="cardInstanceId">찾을 카드의 InstanceId</param>
+    public BaseCard? FindCard(uint? cardInstanceId)
+        => Cards.Find(c => c.InstanceId == cardInstanceId);
+
+    /// <summary>
+    /// 기절 횟수를 1 늘린다. 다음 라운드 최대 체력이 줄어든다. 기절 판정을 한 방 액터가 기절마다 한 번 호출한다
+    /// </summary>
+    internal void AddFaint()
+        => FaintCount++;
 
     // ======================================== Quest ========================================
 

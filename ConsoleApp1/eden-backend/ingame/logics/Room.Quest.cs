@@ -1,4 +1,5 @@
 using EdenBackend.Card;
+using EdenBackend.Core.Dto;
 using EdenBackend.Core.Dto.Notification;
 using EdenBackend.InGame.Quests;
 
@@ -9,13 +10,19 @@ namespace EdenBackend.InGame;
 ///
 ///   라운드 시작 : 직업 배정 후, 플레이어마다 서브 퀘스트 1개 랜덤 배정 (본인에게만 공개)
 ///   진행 중     : 퀘스트가 InGamePlayer 이벤트를 구독해 스스로 판정한다.
-///                 달성하면 QuestCompleted → 달성 기록, 본인에게 즉시 알림
+///                 달성하면 OnQuestCompleted → 달성 기록, 본인에게 즉시 알림
 ///   라운드 종료 : OnRoundEnd 발생(끝나야 판정되는 퀘스트) → 점수 적용 → 달성 내역 전체 공개 → 퀘스트 해제
 /// </summary>
 public sealed partial class Room
 {
     // ---- 라운드 상태 (방 액터 전용) ----
-    private readonly List<RoomEvent.QuestCompleted> _roundCompleted = new();
+    /// <summary>
+    /// 이번 라운드에 달성한 퀘스트. 라운드 종료 판정 중에도 빠지지 않도록
+    /// 이벤트 큐를 거치지 않고 방 액터 안에서 바로 기록한다. (IQuestContext.Complete)
+    /// </summary>
+    private sealed record CompletedQuest(QuestType Type, int BonusScore, InGamePlayer Player);
+
+    private readonly List<CompletedQuest> _roundCompleted = new();
     private bool _roundHadFaint;
     private QuestContext? _questContext;
 
@@ -28,7 +35,7 @@ public sealed partial class Room
         public void Complete(IQuest quest)
         {
             if (quest.Owner is { } owner)
-                room.OnQuestCompleted(new RoomEvent.QuestCompleted(quest.Type, quest.BonusScore, owner));
+                room.OnQuestCompleted(new CompletedQuest(quest.Type, quest.BonusScore, owner));
         }
     }
 
@@ -112,7 +119,7 @@ public sealed partial class Room
             .Select(gp => (gp.Id, gp.Score, scoreBeforeSettle[gp.Id])));
     }
 
-    private void OnQuestCompleted(RoomEvent.QuestCompleted e)
+    private void OnQuestCompleted(CompletedQuest e)
     {
         if (!_isPlaying || !_gamePlayers.ContainsKey(e.Player.Id))
             return;

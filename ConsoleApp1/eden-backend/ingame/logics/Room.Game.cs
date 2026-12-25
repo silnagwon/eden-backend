@@ -41,9 +41,7 @@ public sealed partial class Room
     private readonly InGameTickManager _tickManager = new(); // 지연 실행 (페이즈 타이머 등). 방 액터 전용
 
     // ---- 게임 상태 (방 액터 전용) ----
-    private readonly HashSet<uint> _remainingPlayerIds = new(); // 게임에 남아 있는 참가자 (퇴장 = 탈락)
-    private readonly Dictionary<uint, InGamePlayer> _gamePlayers = new(); // 게임 시작 시 생성, 종료 / 퇴장 시 버림
-    private int _day;   // 0:1일차 낮, 1:1일차 밤, 2:2일차 낮, 3:2일차 밤 . . .
+    private readonly Dictionary<uint, InGamePlayer> _gamePlayers = new(); // 게임에 남아 있는 참가자. 게임 시작 시 생성, 종료 / 퇴장(= 탈락) 시 버림
     private int _round;        // 현재 라운드 (1부터)
     private int _cycle;        // 라운드 안의 아침-밤 사이클 (1 ~ CyclesPerRound)
     private int _startSeat;    // 다음 아침에 첫 턴을 받을 자리 (_seatOrder 인덱스). 게임 시작 시 무작위, 이후 아침마다 한 칸씩 회전
@@ -60,15 +58,12 @@ public sealed partial class Room
 
     private void StartGame()
     {
-        _day = -1; // 첫 StartMorning 에서 0 (1일차 낮)
         _round = 0;
         _isPlaying = true;
-        _remainingPlayerIds.Clear();
         _seatOrder.Clear();
         _gamePlayers.Clear();
         foreach (var member in _members)
         {
-            _remainingPlayerIds.Add(member.Player.Id);
             _seatOrder.Add(member.Player.Id);
             _gamePlayers[member.Player.Id] = new InGamePlayer(member.Player);
         }
@@ -139,7 +134,6 @@ public sealed partial class Room
 
     private void StartNight()
     {
-        _day++;
         _phase = GamePhase.Night;
         _nightActedPlayerIds.Clear();
         _nightCards.Clear();
@@ -172,7 +166,6 @@ public sealed partial class Room
     private void StartMorning()
     {
         _cycle++;
-        _day++;
         _phase = GamePhase.Morning;
 
         foreach (var gp in _gamePlayers.Values)
@@ -184,7 +177,7 @@ public sealed partial class Room
         for (int i = 0; i < seats; i++)
         {
             uint id = _seatOrder[(_startSeat + i) % seats];
-            if (_remainingPlayerIds.Contains(id))
+            if (_gamePlayers.ContainsKey(id))
                 _turnOrder.Add(id);
         }
         _startSeat = (_startSeat + 1) % seats;
@@ -302,12 +295,11 @@ public sealed partial class Room
 
     private void Eliminate(Player player, EliminateReason reason)
     {
-        if (!_isPlaying || !_remainingPlayerIds.Remove(player.Id))
+        if (!_isPlaying || !_gamePlayers.Remove(player.Id, out var gp))
             return;
 
         // 퇴장한 플레이어의 퀘스트는 해제한다. (이 플레이어를 대상으로 한 다른 퀘스트는 달성 불가 → 실패)
-        if (_gamePlayers.Remove(player.Id, out var gp))
-            gp.ClearQuests();
+        gp.ClearQuests();
 
         // TODO: 탈락자의 손패/직업 처리
         Broadcast(new PlayerEliminatedNotification { playerId = player.Id, reason = reason });
@@ -330,7 +322,7 @@ public sealed partial class Room
     /// </summary>
     private void CheckGameEnd()
     {
-        if (_remainingPlayerIds.Count < MinPlayersToContinue)
+        if (_gamePlayers.Count < MinPlayersToContinue)
             EndGame([]);
     }
 
@@ -352,7 +344,6 @@ public sealed partial class Room
         _pendingAttack = null;
         _phase = GamePhase.None;
         _isPlaying = false;
-        _remainingPlayerIds.Clear();
         foreach (var gp in _gamePlayers.Values)
             gp.ClearQuests(); // 정산 없이 끝난 경우(퇴장) 퀘스트 구독 해제
         _gamePlayers.Clear();
@@ -385,7 +376,7 @@ public sealed partial class Room
         if (!_isPlaying)
             return; // 대기 중 게임 행동은 버림
 
-        if (!_remainingPlayerIds.Contains(player.Id))
+        if (!_gamePlayers.ContainsKey(player.Id))
             return; // 탈락자의 행동은 버림
 
         switch (packet)

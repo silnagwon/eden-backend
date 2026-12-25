@@ -9,13 +9,8 @@ public interface IStat
     public ushort Heal { get; protected set; }
 }
 
-public interface IStatApplier
-{
-    // 고정적으로 사용자 자신과 상대만을 받습니다.
-    public void ApplyStat(InGamePlayer owner, InGamePlayer target);
-}
-
 public interface IPhaseStatApplier
 {
+    // 고정적으로 사용자 자신과 상대만을 받습니다.
     public void ApplyStat(InGamePlayer owner, InGamePlayer target, GamePhase phase);
 }

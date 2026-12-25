@@ -123,10 +123,6 @@ public sealed partial class Room : Actor<RoomEvent>
             case RoomEvent.Tick:
                 OnTick();
                 break;
-
-            case RoomEvent.QuestCompleted e:
-                OnQuestCompleted(e); // logics/Room.Quest.cs
-                break;
         }
     }
 

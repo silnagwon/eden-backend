@@ -30,7 +30,6 @@ public sealed class InGamePlayer
     public int Hp { get; internal set; } = BaseMaxHp;     // 현재 체력. 0 이면 기절
     public int FaintCount { get; private set; } = 0;      // 기절 횟수 (다음 라운드 HP 계산에 활용)
     public int GuardCount { get; internal set; } = 0;     // 막을 수 있는 공격 횟수 (밤 방어용. 매 아침 0 으로 되돌림)
-    public bool CanSteal { get; internal set; } = false;  // 약탈 대상인가 (default => false)
     public PlayerJob? Job { get; internal set; }          // 직업 (default => null)
     public readonly List<BaseCard> Cards;                     // 카드 리스트 (default => []) (시작 4장, 사이클마다 2장 드로우, 최대 6장)
     public int Score { get; internal set; } = 0;          // 누적 점수 (메인퀘 / 서브퀘, 라운드 종료 시 적용)

@@ -5,7 +5,7 @@ using EdenBackend.InGame;
 
 namespace EdenBackend.Tests;
 
-/// <summary>밤 카드 처리. 순서는 방어 → 약탈 → 보급 → 회복 → 공격 → 기절. (Room.Night.cs)</summary>
+/// <summary>밤 카드 처리. 순서는 방어 → 약탈 → 보급 → 회복 → 공격 → 기절. (Game.Night.cs)</summary>
 public sealed class NightTests : IDisposable
 {
     private readonly TestRoom _room = TestRoom.AtNight();

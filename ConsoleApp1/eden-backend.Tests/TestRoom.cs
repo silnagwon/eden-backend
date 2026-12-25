@@ -34,7 +34,6 @@ public sealed class TestRoom : IDisposable
     private readonly Dictionary<uint, Player> _players = [];
     private readonly Dictionary<uint, List<IPacket>> _received = [];
     private readonly Action<RoomEvent> _handle;
-    private readonly Dictionary<uint, InGamePlayer> _gamePlayers;
     private readonly Room _room;
     private uint _nextCardId = 1_000_000; // 방이 만든 카드의 ID 와 겹치지 않게
 
@@ -58,7 +57,6 @@ public sealed class TestRoom : IDisposable
         _room = new Room(1, "test", PlayerCount, roles, null, owner, 1, ProfileOf(owner), outGame);
         _handle = typeof(Room).GetMethod("OnEvent", BindingFlags.Instance | BindingFlags.NonPublic)!
             .CreateDelegate<Action<RoomEvent>>(_room);
-        _gamePlayers = ReadField<Dictionary<uint, InGamePlayer>>("_gamePlayers");
 
         _handle(new RoomEvent.Created());
         foreach (var player in _players.Values.Where(p => p != owner))
@@ -70,16 +68,23 @@ public sealed class TestRoom : IDisposable
             return;
 
         Send(owner.Id, new StartGameRequest { roomId = 1 });
-        Assert.Equal(PlayerCount, _gamePlayers.Count);
+        Assert.Equal(PlayerCount, GamePlayers.Count);
     }
 
-    private T ReadField<T>(string name) =>
-        (T)typeof(Room).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_room)!;
+    /// <summary>진행 중인 게임. 대기 중이면 null.</summary>
+    private Game? CurrentGame => (Game?)ReadField(_room, "_game");
 
-    public InGamePlayer this[uint id] => _gamePlayers[id];
+    /// <summary>게임에 남아 있는 플레이어. 대기 중이면 비어 있다.</summary>
+    private Dictionary<uint, InGamePlayer> GamePlayers =>
+        CurrentGame is { } game ? (Dictionary<uint, InGamePlayer>)ReadField(game, "_gamePlayers")! : [];
+
+    private static object? ReadField(object owner, string name) =>
+        owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner);
+
+    public InGamePlayer this[uint id] => GamePlayers[id];
 
     /// <summary>게임에 남아 있는 플레이어의 Id.</summary>
-    public IEnumerable<uint> PlayerIds => _gamePlayers.Keys;
+    public IEnumerable<uint> PlayerIds => GamePlayers.Keys;
 
     /// <summary>가장 최근에 턴을 받은 플레이어.</summary>
     public uint TurnPlayer => Received<TurnStartedNotification>(Witness)[^1].playerId;
@@ -88,7 +93,7 @@ public sealed class TestRoom : IDisposable
     public uint[] Others => PlayerIds.Where(id => id != TurnPlayer).ToArray();
 
     /// <summary>전체 알림을 대신 확인할 플레이어. 게임에 남은 사람 중 하나.</summary>
-    private uint Witness => _gamePlayers.Count > 0 ? _gamePlayers.Keys.Min() : 1;
+    private uint Witness => GamePlayers.Count > 0 ? GamePlayers.Keys.Min() : 1;
 
     /// <summary>첫날 밤으로 넘긴다. 무작위 요소는 치워 둔다. (<see cref="ClearRandomness" />)</summary>
     public static TestRoom AtNight() => At<NightStartedNotification>();
@@ -107,7 +112,7 @@ public sealed class TestRoom : IDisposable
     /// <summary>전원 시민에 손패와 퀘스트가 없는 상태로 만들어, 테스트가 정한 것만 결과에 영향을 주게 한다.</summary>
     private void ClearRandomness()
     {
-        foreach (var player in _gamePlayers.Values)
+        foreach (var player in GamePlayers.Values)
         {
             player.Job = PlayerJob.CITIZEN;
             player.Cards.Clear();
@@ -119,7 +124,7 @@ public sealed class TestRoom : IDisposable
     public void SetQuest(uint playerId, IQuest quest)
     {
         this[playerId].ClearQuests();
-        this[playerId].AddQuest(quest, ReadField<IQuestContext>("_questContext"));
+        this[playerId].AddQuest(quest, (IQuestContext)ReadField(CurrentGame!, "_questContext")!);
     }
 
     public void Leave(uint playerId, EliminateReason reason = EliminateReason.Left) =>

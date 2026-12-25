@@ -4,7 +4,7 @@ using EdenBackend.Core.Dto.Request;
 
 namespace EdenBackend.Tests;
 
-/// <summary>손패 지급과 버리기. 상한은 6장이고 자기 턴이 끝날 때 초과분을 버린다. (Room.Hand.cs)</summary>
+/// <summary>손패 지급과 버리기. 상한은 6장이고 자기 턴이 끝날 때 초과분을 버린다. (Game.Hand.cs)</summary>
 public sealed class HandTests : IDisposable
 {
     private readonly TestRoom _room = TestRoom.AtMorning();

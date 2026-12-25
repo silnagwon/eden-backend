@@ -8,7 +8,7 @@ using EdenBackend.InGame.Quests;
 
 namespace EdenBackend.Tests;
 
-/// <summary>상태 재동기화. 현재 상태 전체를 주되, 비공개 정보는 본인 것만 준다. (Room.Sync.cs)</summary>
+/// <summary>상태 재동기화. 현재 상태 전체를 주되, 비공개 정보는 본인 것만 준다. (Game.Sync.cs)</summary>
 public class SynchronizeTests
 {
     [Fact]

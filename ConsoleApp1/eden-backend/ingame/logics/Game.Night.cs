@@ -22,7 +22,7 @@ namespace EdenBackend.InGame;
 ///
 /// 처리 전에 게임에서 나간 사람이 낸 카드는 버린다. 대상이 나갔으면 효과 없이 사용한 것으로만 센다.
 /// </summary>
-public sealed partial class Room
+internal sealed partial class Game
 {
     private const int DoctorSavedHp = 1; // 의사 패시브로 기절을 면했을 때 남는 체력
 
@@ -154,7 +154,7 @@ public sealed partial class Room
             // 처리(제출) 순서로 낸 사람을 짐작할 수 없도록 정렬한다
             effects = effects.OrderBy(e => e.type).ThenBy(e => e.targetPlayerId).ThenBy(e => e.amount).ToArray(),
             faintedPlayerIds = fainted.Select(gp => gp.Id).ToArray(),
-            hps = MakeHps(), // logics/Room.Game.cs
+            hps = MakeHps(), // Game.cs
         });
 
         // 퀘스트 달성 알림이 밤 결과보다 먼저 가지 않도록 마지막에 발생시킨다.

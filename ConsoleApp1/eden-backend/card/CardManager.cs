@@ -8,13 +8,11 @@ public class CardManager
     
     private uint _nextInstanceId = 0;
     private readonly Dictionary<CardId, Func<BaseCard>> _cardGenerators;
-    private readonly Dictionary<uint, BaseCard> _byIds;
     private readonly Random _random;
 
     public CardManager()
     {
         _cardGenerators = new Dictionary<CardId, Func<BaseCard>>();
-        _byIds = new Dictionary<uint, BaseCard>();
         _random = new Random(Environment.TickCount);
         
         RegisterCards();
@@ -65,29 +63,8 @@ public class CardManager
             throw new InvalidCastException($"Card {cardId} isn't assignable to {typeof(T).Name}");
         }
         
-        typedCard.InstanceId = _nextInstanceId;
-        _byIds.TryAdd(_nextInstanceId++, typedCard);
-        return typedCard;
-    }
-
-    public BaseCard GetCardById(uint id)
-    {
-        return GetCardById<BaseCard>(id);
-    }
-
-    // 이미 생성한 카드에 대하여 카드만 가져옵니다.
-    public T GetCardById<T>(uint id) where T : BaseCard
-    {
-        if (!_byIds.TryGetValue(id, out var card))
-        {
-            throw new KeyNotFoundException($"Card {id} not found");
-        }
-
-        if (card is not T typedCard)
-        {
-            throw new InvalidCastException($"Card {id} isn't assignable to {typeof(T).Name}");
-        }
-        
+        // 만든 카드는 여기서 보관하지 않습니다. 손패(InGamePlayer.Cards)에서 빠지면 메모리에서 정리됩니다.
+        typedCard.InstanceId = _nextInstanceId++;
         return typedCard;
     }
 }

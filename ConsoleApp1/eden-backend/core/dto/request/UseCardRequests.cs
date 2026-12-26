@@ -8,6 +8,8 @@ namespace EdenBackend.Core.Dto.Request;
 /// <summary>
 /// <i>Ingame</i>
 /// 카드를 사용하는 요청. (아침일 때)
+/// 카드를 써도 턴은 끝나지 않는다. 자기 턴 동안 여러 번 보낼 수 있고, 턴을 끝내려면 EndTurnRequest 를 보낸다.
+/// 공격 카드는 턴마다 1장까지만 쓸 수 있다.
 /// </summary>
 [MemoryPackable]
 public partial class UseCardMorningRequest : IUseCardRequest

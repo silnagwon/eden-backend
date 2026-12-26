@@ -88,11 +88,13 @@ public sealed class HandTests : IDisposable
     }
 
     [Fact]
-    public void 카드를_쓴_뒤에도_초과면_버려야_한다()
+    public void 카드를_쓴_뒤에도_초과면_턴을_끝낼_때_버려야_한다()
     {
         uint[] ids = GiveCards(8);
         _room.UseAtMorning(_user, (ids[0], _user));
+        Assert.Empty(_room.Received<DiscardRequiredNotification>(_user)); // 더 쓸 수 있으므로 아직 요구하지 않는다
 
+        EndTurn();
         Assert.Equal(1u, Assert.Single(_room.Received<DiscardRequiredNotification>(_user)).count);
         Assert.Equal(_user, _room.TurnPlayer);
     }

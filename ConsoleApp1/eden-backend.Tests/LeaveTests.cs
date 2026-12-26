@@ -37,14 +37,14 @@ public class LeaveTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void 방어를_기다리는_중에_공격자나_대상이_나가면_공격을_버리고_턴을_넘긴다(bool attackerLeaves)
+    public void 방어를_기다리는_중에_공격자나_대상이_나가면_공격을_버리고_공격자가_나갔을_때만_턴을_넘긴다(bool attackerLeaves)
     {
         using var room = TestRoom.AtMorning();
         uint attacker = room.TurnPlayer, target = room.Others[0], witness = room.Others[1];
         room.UseAtMorning(attacker, CardId.AttackCard, target);
         room.Leave(attackerLeaves ? attacker : target);
 
-        Assert.NotEqual(attacker, room.TurnPlayer);
+        Assert.Equal(attackerLeaves, attacker != room.TurnPlayer);
         room.Tick(5); // 남은 방어 타이머가 뒤늦게 실행되지 않는다
         Assert.Empty(room.Received<MorningAttackResultNotification>(witness));
         if (attackerLeaves)

@@ -203,6 +203,7 @@ internal sealed partial class Game
 
         CancelPhaseTimer();
         DiscardOverflowRandomly(); // logics/Game.Hand.cs (넘기기 전 손패 초과분 정리)
+        _attackedThisTurn = false; // logics/Game.Morning.cs
 
         while (++_turnIndex < _turnOrder.Count)
         {

@@ -77,7 +77,7 @@ public sealed class MorningTests : IDisposable
     // ---- 카드 사용 ----
 
     [Fact]
-    public void 회복하면_전원에게_공개되고_턴이_넘어간다()
+    public void 회복하면_전원에게_공개되고_턴은_이어진다()
     {
         _room[_target].Hp = 2;
         _room.UseAtMorning(_user, CardId.HealCard, _target);
@@ -88,7 +88,7 @@ public sealed class MorningTests : IDisposable
             var used = Assert.Single(_room.Received<MorningCardUsedNotification>(id));
             Assert.Equal((_user, CardId.HealCard, _target, 3u), (used.playerId, used.cardId, used.targetPlayerId, used.targetHp));
         }
-        Assert.NotEqual(_user, _room.TurnPlayer);
+        Assert.Equal(_user, _room.TurnPlayer);
     }
 
     [Fact]
@@ -102,6 +102,52 @@ public sealed class MorningTests : IDisposable
 
         Assert.Equal(4, _room[_user].Hp);
         Assert.Equal(2, _room[_user].Cards.Count); // 보급으로 받은 2장
+    }
+
+    [Fact]
+    public void 보급으로_받은_카드를_같은_턴에_쓸_수_있다()
+    {
+        _room.UseAtMorning(_user, CardId.DistributionCard);
+        Assert.Equal(2, _room[_user].Cards.Count);
+
+        // 받은 카드는 무작위라, 어떤 카드가 와도 쓸 수 있도록 공격과 방어가 아닌 것으로 바꿔 놓는다
+        uint received = _room[_user].Cards[0].InstanceId;
+        var heal = new CardManager().CreateCard(CardId.HealCard);
+        heal.InstanceId = received;
+        _room[_user].Cards[0] = heal;
+        _room[_user].Hp = 2;
+        _room.UseAtMorning(_user, (received, _user));
+
+        Assert.Equal(3, _room[_user].Hp);
+        Assert.Single(_room[_user].Cards);
+        Assert.Equal(_user, _room.TurnPlayer);
+    }
+
+    [Fact]
+    public void 약탈한_카드를_같은_턴에_쓸_수_있다()
+    {
+        uint stolen = _room.GiveCard(_target, CardId.HealCard);
+        _room[_user].Hp = 2;
+        _room.UseAtMorning(_user, CardId.LootCard, _target);
+        _room.UseAtMorning(_user, (stolen, _user));
+
+        Assert.Equal(3, _room[_user].Hp);
+        Assert.Empty(_room[_user].Cards);
+    }
+
+    [Fact]
+    public void 카드를_써도_턴_시간은_늘어나지_않고_턴_종료를_보내면_바로_넘어간다()
+    {
+        _room.Tick(TurnSeconds - 1);
+        _room.UseAtMorning(_user, CardId.HealCard, _user);
+        Assert.Equal(_user, _room.TurnPlayer);
+        _room.Tick();
+        uint next = _room.TurnPlayer;
+        Assert.NotEqual(_user, next);
+
+        _room.UseAtMorning(next, CardId.HealCard, next);
+        _room.Send(next, new EndTurnRequest());
+        Assert.NotEqual(next, _room.TurnPlayer);
     }
 
     [Fact]
@@ -120,7 +166,7 @@ public sealed class MorningTests : IDisposable
         _room.UseAtMorning(_user, CardId.LootCard, _target);
 
         Assert.Empty(_room[_user].Cards);
-        Assert.NotEqual(_user, _room.TurnPlayer);
+        Assert.Single(_room.Received<MorningCardUsedNotification>(1));
     }
 
     public static TheoryData<string> InvalidUses => ["빈 요청", "방어 카드", "공격 2장", "같은 카드 중복", "없는 카드", "자신을 공격", "기절한 대상"];
@@ -178,7 +224,7 @@ public sealed class MorningTests : IDisposable
         Assert.True(AttackResult().blocked);
         Assert.Equal(5, _room[_target].Hp);
         Assert.DoesNotContain(_room[_target].Cards, c => c.InstanceId == defense);
-        Assert.NotEqual(_user, _room.TurnPlayer);
+        Assert.Equal(_user, _room.TurnPlayer);
     }
 
     [Fact]
@@ -200,7 +246,70 @@ public sealed class MorningTests : IDisposable
 
         _room.Tick();
         Assert.Equal(4, _room[_target].Hp);
+        Assert.Equal(_user, _room.TurnPlayer);
+    }
+
+    [Fact]
+    public void 공격이_끝나면_멈췄던_시간만큼_턴이_이어지고_다른_카드를_쓸_수_있다()
+    {
+        _room[_user].Hp = 2;
+        _room.Tick(5);
+        _room.UseAtMorning(_user, CardId.AttackCard, _target);
+        _room.Tick(GuardSeconds);
+
+        _room.UseAtMorning(_user, CardId.HealCard, _user);
+        Assert.Equal(3, _room[_user].Hp);
+
+        _room.Tick(TurnSeconds - 5 - 1);
+        Assert.Equal(_user, _room.TurnPlayer);
+        _room.Tick();
         Assert.NotEqual(_user, _room.TurnPlayer);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void 공격은_막혔더라도_턴마다_한_번만_할_수_있다(bool blocked)
+    {
+        uint defense = _room.GiveCard(_target, CardId.DefenseCard);
+        _room.UseAtMorning(_user, CardId.AttackCard, _target);
+        Guard(_target, blocked ? defense : null);
+        int hp = _room[_target].Hp;
+
+        uint second = _room.GiveCard(_user, CardId.AttackCard);
+        _room.UseAtMorning(_user, (second, _target));
+
+        Assert.Single(_room.Received<AttackGuardGuideNotification>(_target));
+        Assert.Equal(hp, _room[_target].Hp);
+        Assert.Contains(_room[_user].Cards, c => c.InstanceId == second);
+        Assert.Equal(_user, _room.TurnPlayer);
+    }
+
+    [Fact]
+    public void 공격_제한은_다음_사람의_턴에_풀린다()
+    {
+        _room.UseAtMorning(_user, CardId.AttackCard, _target);
+        Guard(_target, null);
+        _room.Send(_user, new EndTurnRequest());
+
+        uint next = _room.TurnPlayer;
+        Assert.NotEqual(_user, next);
+        _room.UseAtMorning(next, CardId.AttackCard, _user);
+
+        Assert.Single(_room.Received<AttackGuardGuideNotification>(_user));
+    }
+
+    [Fact]
+    public void 방어를_기다리는_동안에는_카드도_턴_종료도_무시된다()
+    {
+        _room[_user].Hp = 2;
+        _room.UseAtMorning(_user, CardId.AttackCard, _target);
+        _room.UseAtMorning(_user, CardId.HealCard, _user);
+        _room.Send(_user, new EndTurnRequest());
+
+        Assert.Equal(2, _room[_user].Hp);
+        Assert.Single(_room[_user].Cards);
+        Assert.Equal(_user, _room.TurnPlayer);
     }
 
     [Fact]

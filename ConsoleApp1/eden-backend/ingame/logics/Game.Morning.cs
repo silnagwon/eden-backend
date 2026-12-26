@@ -10,11 +10,13 @@ namespace EdenBackend.InGame;
 /// <summary>
 /// 아침 카드 사용과 방어. 모두 방 액터에서 실행된다.
 ///
-///   사용 : 자기 턴에 한 요청으로 1장 이상 쓴다. 공격은 1장까지. 방어 카드는 공격받을 때만 쓸 수 있다.
+///   사용 : 자기 턴이면 여러 번 요청할 수 있고, 한 요청에 1장 이상 담는다. 카드를 써도 턴은 이어지므로
+///          보급이나 약탈로 받은 카드를 그 턴에 바로 쓸 수 있다.
+///          공격은 턴마다 1장까지(막혀도 쓴 것으로 친다). 방어 카드는 공격받을 때만 쓸 수 있다.
 ///          요청 전체를 먼저 검사하고, 하나라도 잘못됐으면 아무것도 적용하지 않는다. (턴 유지, 다시 보낼 수 있음)
 ///   공격 : 대상의 반응을 기다렸다가 적용한다. 기다리는 동안 턴 시간은 멈추고, 턴도 넘어가지 않는다.
-///          방어 카드를 내면 막히고, 방어하지 않거나 시간이 지나면 피해를 받는다.
-///   종료 : 손패가 상한을 넘으면 버리기를 요구하고, 아니면 턴을 넘긴다. (logics/Game.Hand.cs)
+///          방어 카드를 내면 막히고, 방어하지 않거나 시간이 지나면 피해를 받는다. 그 뒤 남은 시간으로 턴이 이어진다.
+///   종료 : 카드 사용으로는 끝나지 않는다. EndTurn 을 받거나 턴 시간이 다 되면 넘어간다. (Game.cs)
 ///
 /// 아침의 카드 사용은 공개라서 누가 무엇을 누구에게 썼는지 전원에게 알린다.
 /// </summary>
@@ -22,18 +24,19 @@ internal sealed partial class Game
 {
     private const int GuardReactionSeconds = 3; // 방어 반응 대기 시간 [초안]
 
-    /// <summary>대상의 반응을 기다리는 공격. 공격은 턴마다 1장이고 끝나야 턴이 넘어가므로 동시에 하나뿐이다.</summary>
+    /// <summary>대상의 반응을 기다리는 공격. 기다리는 동안 카드를 더 쓰거나 턴을 끝낼 수 없으므로 동시에 하나뿐이다.</summary>
     private sealed record PendingAttack(
         InGamePlayer Attacker, InGamePlayer Target, BaseCard Card, InGameTickManager.Handle Timer, int TurnSecondsLeft);
 
     private readonly record struct MorningCardUse(BaseCard Card, InGamePlayer? Target);
 
     private PendingAttack? _pendingAttack;
+    private bool _attackedThisTurn; // 이번 턴에 공격 카드를 썼는지. 턴이 바뀔 때 NextTurn 이 되돌린다
 
     private void OnUseCardMorning(Player player, UseCardMorningRequest req)
     {
         if (CurrentTurnPlayerId != player.Id || _pendingAttack != null || _awaitingDiscard)
-            return; // 자기 턴이 아니거나, 이미 카드를 써서 공격 결과 / 버리기를 기다리는 중
+            return; // 자기 턴이 아니거나, 공격 결과 / 버리기를 기다리는 중
         if (!_gamePlayers.TryGetValue(player.Id, out var gp) || !gp.IsStanding)
             return;
         if (!TryReadMorningUses(gp, req.cardDatas, out var uses))
@@ -73,14 +76,15 @@ internal sealed partial class Game
         RaiseCardResults(context);
 
         if (attack is { } a)
+        {
+            _attackedThisTurn = true;
             WaitForGuard(gp, a.Target!, a.Card);
-        else
-            EndTurnAfterCards();
+        }
     }
 
     /// <summary>
     /// 요청을 검사해 사용할 카드 목록으로 바꾼다. 하나라도 잘못됐으면 false.
-    /// 빈 요청, 가지고 있지 않은 카드, 같은 카드 중복, 공격 2장 이상, 방어 카드, 잘못된 대상을 거른다.
+    /// 빈 요청, 가지고 있지 않은 카드, 같은 카드 중복, 한 턴에 공격 2장 이상, 방어 카드, 잘못된 대상을 거른다.
     /// </summary>
     private bool TryReadMorningUses(InGamePlayer user, CardData[] datas, out List<MorningCardUse> uses)
     {
@@ -91,7 +95,7 @@ internal sealed partial class Game
                 return false;
             if (card.BlocksAttack || uses.Exists(u => u.Card == card))
                 return false;
-            if (card.CanBeBlocked && uses.Exists(u => u.Card.CanBeBlocked))
+            if (card.CanBeBlocked && (_attackedThisTurn || uses.Exists(u => u.Card.CanBeBlocked)))
                 return false;
             if (!TryGetCardTarget(user, card, data.targetPlayerId, out var target))
                 return false;
@@ -134,7 +138,7 @@ internal sealed partial class Game
         ResolvePendingAttack(blocked: true);
     }
 
-    /// <summary>기다리던 공격을 끝낸다. 막히지 않았으면 피해와 기절을 처리하고, 결과를 알린 뒤 공격자의 턴을 마친다.</summary>
+    /// <summary>기다리던 공격을 끝낸다. 막히지 않았으면 피해와 기절을 처리하고, 결과를 알린다. 공격자의 턴은 이어진다.</summary>
     private void ResolvePendingAttack(bool blocked)
     {
         if (TakePendingAttackAndResumeTurn() is not { } attack)
@@ -155,8 +159,6 @@ internal sealed partial class Game
         });
 
         RaiseCardResults(context);
-
-        EndTurnAfterCards();
     }
 
     /// <summary>기다리던 공격을 꺼내고 멈춰 둔 턴 시간을 다시 돌린다. 없으면 null.</summary>
@@ -171,7 +173,7 @@ internal sealed partial class Game
         return attack;
     }
 
-    /// <summary>공격자나 대상이 게임에서 나가면 기다리던 공격을 버린다. Eliminate 가 턴을 넘기기 전에 호출한다.</summary>
+    /// <summary>공격자나 대상이 게임에서 나가면 기다리던 공격을 버린다. 공격자가 나갔으면 이어서 Eliminate 가 턴을 넘긴다.</summary>
     private void DropPendingAttackOf(uint leftPlayerId)
     {
         if (_pendingAttack is not { } attack)
@@ -180,16 +182,5 @@ internal sealed partial class Game
             return;
 
         TakePendingAttackAndResumeTurn();
-        if (attack.Target.Id == leftPlayerId)
-            EndTurnAfterCards(); // 공격자가 나갔으면 Eliminate 가 턴을 넘긴다
-    }
-
-    /// <summary>카드를 다 쓴 뒤 턴을 마친다. 손패가 초과면 버린 뒤에 넘어간다. (OnDiscardCard)</summary>
-    private void EndTurnAfterCards()
-    {
-        if (CurrentTurnPlayerId is { } id && _gamePlayers.TryGetValue(id, out var gp) && RequireDiscardIfOverflow(gp))
-            return;
-
-        NextTurn();
     }
 }
